@@ -122,3 +122,22 @@ Sua missão é desenvolver uma nova solução de backend que substitua a aplica�
 | **Observabilidade & Testes** | Logs em memória; sem suíte de testes | **Swagger** (`/swagger`), **OpenTelemetry (`/metrics`) + Prometheus + Grafana**, **21** Unit + **5** Regressão + **2** Integração + **Vitest** + **Playwright E2E/Axe** |
 
 Consulte a documentação completa da nova solução em [`cr-digital/README.md`](./cr-digital/README.md).
+
+---
+
+## 6. Telas da Nova Solução (`cr-digital/`)
+
+### Home — Painel Executivo (KPIs, Tendência e Mapa de Atenção)
+![Dashboard Executivo](./docs/screenshots/01-dashboard.png)
+
+### Rituais de Rotina (N1–N5)
+![Rituais de Rotina](./docs/screenshots/02-rituais.png)
+
+### Sala de Reunião (War Room: Pilares, Presença, Ata e Transcrição)
+![Sala de Reunião](./docs/screenshots/03-sala-reuniao.png)
+
+### Anomalias Operacionais (PIAPS: Métricas, Filtros e Exportações)
+![Anomalias Operacionais PIAPS](./docs/screenshots/04-piaps.png)
+
+### Acesso Integrado (SSO SAML/Google/GitHub, Criar Conta e 2FA)
+![Acesso SSO e 2FA](./docs/screenshots/05-auth-sso.png)
