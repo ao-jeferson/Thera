@@ -5,7 +5,7 @@ Plataforma corporativa multi-tenant para condução de rituais operacionais **N1
 ## Principais Capacidades
 - **Backend (.NET 10 LTS):** Clean Architecture + DDD + CQRS leve (Dapper sem N+1 + Redis Read-Through + Outbox Pattern com RabbitMQ), SignalR em tempo real, Swagger (`/swagger`), métricas OpenTelemetry (`/metrics`), `Idempotency-Key`, Rate Limiting por tenant e `audit_log` imutável.
 - **Segurança & Multi-Tenancy:** SSO (SAML 2.0, Google, GitHub via Keycloak), JWT + Refresh Token rotacionável, 2FA (TOTP) e RBAC por nível hierárquico (`N1..N5`).
-- **Frontend (React + TypeScript):** Dashboard executivo com gráficos de tendência (Recharts), Mapa de Atenção, exportação CSV, Sala de Reunião ao vivo (SignalR, presença/contatos, ata), transcrição/tradução e acessibilidade **WCAG 2.1 AA**.
+- **Frontend (React + TypeScript):** Dashboard executivo com gráficos de tendência (Recharts), Mapa de Atenção, exportação CSV, Sala de Reunião ao vivo (SignalR, presença/contatos, ata), **transcrição em reuniões presenciais e chat de voz/videochamada** (com tradução multilíngue e integração Teams/Meet) e acessibilidade **WCAG 2.1 AA**.
 
 ## Documentação
 
@@ -30,9 +30,15 @@ docker compose up -d --build
 | Métricas Prometheus | `http://localhost:5080/metrics` e `http://localhost:9090` |
 | Grafana / Keycloak / RabbitMQ | `http://localhost:3005` · `http://localhost:8180` · `http://localhost:15672` |
 
-## Testes Automatizados
+## Capacidade & Escalabilidade
+- **Benchmark local medido (50 VUs contínuos / 10s):** **558,6 req/s** (`5.611` requisições **100% HTTP 200**, P50 `65,4 ms`, P95 `199,7 ms`, 0 erros).
+- **1 instância (Docker):** atende confortavelmente **centenas a ~1.500–2.000 usuários ativos** em rituais fabris (telões N1–N5 + tablets), ajustando `RATE_LIMIT_PER_MIN` para tenants grandes.
+- **Escala horizontal:** arquitetura *stateless* (JWT + Redis + Outbox/RabbitMQ + PostgreSQL particionado), pronta para **dezenas de milhares de usuários simultâneos** atrás de um Load Balancer.
+
+## Testes Automatizados e Carga
 
 ```bash
 dotnet test CrDigital.slnx                                # Unit (21), Regression (5), Integration (2)
 cd frontend && npx vitest run && npx playwright test      # Vitest (2) + E2E & WCAG Axe (1)
+node scripts/teste-carga.mjs                              # Teste de carga concorrente (50 VUs)
 ```

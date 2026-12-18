@@ -44,6 +44,7 @@ builder.Services.AddOpenTelemetry()
 
 builder.Services.AddInfrastructure(builder.Configuration);
 
+var rateLimitPerMin = int.TryParse(Environment.GetEnvironmentVariable("RATE_LIMIT_PER_MIN"), out var rl) && rl > 0 ? rl : 300;
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -52,7 +53,7 @@ builder.Services.AddRateLimiter(options =>
         var tenantKey = context.Request.Headers["X-Tenant-Id"].FirstOrDefault() ?? "default";
         return RateLimitPartition.GetFixedWindowLimiter(tenantKey, _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 300,
+            PermitLimit = rateLimitPerMin,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         });
