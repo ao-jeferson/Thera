@@ -131,4 +131,33 @@ export const api = {
         plantaId: 1,
       }),
     }),
+  register: (nome: string, email: string, password: string, plantaId: number, nivelMaximo: string) =>
+    fetchJson<{
+      accessToken: string;
+      refreshToken: string;
+      usuarioNome: string;
+      nivelMaximo: string;
+      tenantId: string;
+    }>('/api/v1/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ nome, email, password, plantaId, nivelMaximo, papel: 'OPERADOR' }),
+    }),
+  criarReuniao: (token: string, plantaId: number, nivel: string, dataReuniao: string) =>
+    fetchJson<{ id: number; status: string }>('/api/v1/reunioes', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ plantaId, nivel, dataReuniao }),
+    }),
+  encerrarReuniao: (token: string, reuniaoId: number, resumoTexto: string) =>
+    fetchJson<{ reuniao_id: number; status: string; aderencia: string }>(`/api/v1/reunioes/${reuniaoId}/encerrar`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ resumoTexto }),
+    }),
+  obterResumoReuniao: (reuniaoId: number) =>
+    fetchJson<{
+      reuniao: ReuniaoItem & { resumo_texto: string | null };
+      participantes: { pessoa_id: number; nome: string; cargo: string | null; presente: boolean; papel: string | null }[];
+      pilares: { pilar_id: number; descricao: string; ordem: number; timer_segundos: number; observacao: string | null }[];
+    }>(`/api/reunioes/${reuniaoId}/resumo`),
 };
