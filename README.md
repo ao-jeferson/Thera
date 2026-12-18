@@ -2,6 +2,10 @@
 
 Plataforma para gestão de rituais operacionais **N1–N5**, controle de presença, cronometragem por pilar, monitoramento de KPIs (**Delay, Speed Loss, Waste e OEE**), anomalias (**PIAPS**), escalonamento hierárquico e planos de ação.
 
+- **Aplicação Pública (Caronte):** [https://cr-digital.cerbero.top](https://cr-digital.cerbero.top)
+- **CI/CD (GitHub Actions):** [`.github/workflows/ci-cd.yml`](./.github/workflows/ci-cd.yml)
+- **Documentação da Solução:** [`cr-digital/README.md`](./cr-digital/README.md)
+
 > **Nota:** Todos os dados do repositório são sintéticos e gerados para avaliação técnica.
 
 ---
@@ -22,16 +26,16 @@ Plataforma para gestão de rituais operacionais **N1–N5**, controle de presen�
 | **Consultas SQL & Conexões** | `Pooling=false`, concatenação SQL, explosão N+1 (**20–96 queries/req**) | `NpgsqlDataSource` (Pool 5–50), Dapper parametrizado + CTEs (**1–2 queries/req**) + Cache Redis |
 | **Latência & Carga Medida** | `150–671 ms` por requisição | **`15–53 ms`** por requisição · **`558,6 req/s`** (50 VUs contínuos, 0 erros) |
 | **Banco de Dados** | Sem índices secundários e sem FK auto-referenciada em `escalonamento` | **44+ índices**, FKs/constraints, `audit_log` imutável, dicionário (`COMMENT ON`) e **particionamento `RANGE`** |
-| **Segurança & Multi-Tenant** | Sem autenticação, sem controle de acesso e sem isolamento | **SSO (SAML 2.0, Google, GitHub via Keycloak)**, **JWT + Refresh Token**, **2FA (TOTP / E-mail)**, **RBAC `N1..N5`** e **Multi-Tenant** |
-| **Tempo Real & Integrações** | Apenas `GET` síncrono | **SignalR** (cronômetro/ata ao vivo), **RabbitMQ**, `Idempotency-Key`, Rate Limit, conectores **Teams/Meet** e **Transcrição + Tradução (EN/ES)** |
-| **Frontend & UX** | Inexistente | **React + TypeScript** multi-tela (Dashboard, Rituais, War Room, PIAPs, Guia), Tema Escuro, Recharts, relatórios `.md`/CSV/PDF e **WCAG 2.1 AA** |
+| **Segurança & Multi-Tenant** | Sem autenticação, sem controle de acesso e sem isolamento | **SSO (Google OAuth/OIDC, GitHub OAuth e SAML)**, **JWT + Refresh Token**, **2FA (TOTP / E-mail)**, **RBAC `N1..N5`** e **Multi-Tenant** |
+| **Tempo Real & Integrações** | Apenas `GET` síncrono | **SignalR** (cronômetro/ata ao vivo), **RabbitMQ**, `Idempotency-Key`, Rate Limit, conectores **Teams/Meet** e **Transcrição + Tradução (EN-US / ES-ES)** |
+| **Frontend & UX** | Inexistente | **React + TypeScript** multi-tela (Dashboard, Rituais, War Room, PIAPs, Guia), Tema Escuro `#000000` (90° sem bordas), Recharts, relatórios `.md`/CSV/PDF e **WCAG 2.1 AA** |
 | **Observabilidade & Testes** | Logs em memória; sem suíte de testes | **Swagger** (`/swagger`), **OpenTelemetry (`/metrics`) + Prometheus + Grafana**, **21** Unit + **5** Regressão + **2** Integração + **Vitest** + **Playwright E2E/Axe** |
-
-Consulte a documentação completa da nova solução em [`cr-digital/README.md`](./cr-digital/README.md).
 
 ---
 
-## Telas da Nova Solução (`cr-digital/`)
+## Demonstração (Vídeo E2E & Telas)
+
+- **Vídeo da Jornada Completa (Playwright E2E + Axe WCAG 2.1 AA):** [`cr-digital/docs/videos/e2e-cr-digital.webm`](./cr-digital/docs/videos/e2e-cr-digital.webm) *(cadastro, 2FA E-mail, validação Google/GitHub SSO, troca de plantas, War Room multi-participante, tradução EN-US/ES-ES para diretores, PIAPs, Tema Escuro e retorno ao Dashboard)*
 
 ### Home — Painel Executivo (KPIs, Tendência e Mapa de Atenção)
 ![Dashboard Executivo](./docs/screenshots/01-dashboard.png)
@@ -39,7 +43,7 @@ Consulte a documentação completa da nova solução em [`cr-digital/README.md`]
 ### Rituais de Rotina (N1–N5)
 ![Rituais de Rotina](./docs/screenshots/02-rituais.png)
 
-### Sala de Reunião (War Room: Pilares, Presença, Ata e Transcrição)
+### Sala de Reunião (War Room: Pilares, Presença, Ata e Transcrição EN/ES)
 ![Sala de Reunião](./docs/screenshots/03-sala-reuniao.png)
 
 ### Anomalias Operacionais (PIAPS: Métricas, Filtros e Exportações)

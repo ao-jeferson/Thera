@@ -1,0 +1,131 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${CR_DB_NAME:-cr_digital}
+      POSTGRES_USER: ${CR_DB_USER:-cr_dev}
+      POSTGRES_PASSWORD: ${CR_DB_PASSWORD:-cr_dev_password}
+    volumes:
+      - /opt/stacks/cr-digital/pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${CR_DB_USER:-cr_dev} -d ${CR_DB_NAME:-cr_digital}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    networks:
+      - cr-net
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+    networks:
+      - cr-net
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-cr_mq}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-cr_mq_password}
+    volumes:
+      - /opt/stacks/cr-digital/rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+    networks:
+      - cr-net
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    environment:
+      CR_DB_HOST: postgres
+      CR_DB_PORT: "5432"
+      CR_DB_NAME: ${CR_DB_NAME:-cr_digital}
+      CR_DB_USER: ${CR_DB_USER:-cr_dev}
+      CR_DB_PASSWORD: ${CR_DB_PASSWORD:-cr_dev_password}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_USER:-cr_mq}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-cr_mq_password}
+      JWT_ISSUER: ${JWT_ISSUER:-cr-digital-api}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-cr-digital-clients}
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-ChaveProducaoCrDigitalNet10ComMaisDe32Bytes!!}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      RATE_LIMIT_PER_MIN: "10000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - cr-net
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    environment:
+      CR_DB_HOST: postgres
+      CR_DB_PORT: "5432"
+      CR_DB_NAME: ${CR_DB_NAME:-cr_digital}
+      CR_DB_USER: ${CR_DB_USER:-cr_dev}
+      CR_DB_PASSWORD: ${CR_DB_PASSWORD:-cr_dev_password}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_USER:-cr_mq}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-cr_mq_password}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - cr-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ""
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+        VITE_GITHUB_CLIENT_ID: ${VITE_GITHUB_CLIENT_ID:-}
+    ports:
+      - "20610:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+    networks:
+      - cr-net
+      - proxy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.cr-digital.rule=Host(`cr-digital.cerbero.top`)"
+      - "traefik.http.routers.cr-digital.entrypoints=web"
+      - "traefik.http.services.cr-digital.loadbalancer.server.port=80"
+
+volumes:
+  cr_postgres_data:
+
+networks:
+  cr-net:
+  proxy:
+    external: true

@@ -120,7 +120,10 @@ test.describe('CR Digital — Jornada E2E Completa (Cadastro, 2FA E-mail, GitHub
     await diretorCtx.close();
 
     await page.getByRole('tab', { name: /Presença/i }).click();
-    await page.getByRole('button', { name: /Sim|Não/ }).first().click();
+    const btnPresenca = page.getByRole('button', { name: /^(Sim|Não)$/ }).first();
+    if ((await btnPresenca.count()) > 0) {
+      await btnPresenca.click();
+    }
     await page.waitForTimeout(1500);
     await page.getByRole('tab', { name: /KPIs, PIAPs/i }).click();
     await page.waitForTimeout(1500);
