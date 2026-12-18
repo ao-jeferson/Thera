@@ -1,0 +1,143 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: cr-postgres
+    environment:
+      POSTGRES_DB: ${CR_DB_NAME:-cr_digital}
+      POSTGRES_USER: ${CR_DB_USER:-cr_dev}
+      POSTGRES_PASSWORD: ${CR_DB_PASSWORD:-cr_dev_password}
+    ports:
+      - "${CR_DB_PORT:-55434}:5432"
+    volumes:
+      - cr_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${CR_DB_USER:-cr_dev} -d ${CR_DB_NAME:-cr_digital}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    container_name: cr-redis
+    ports:
+      - "${REDIS_PORT:-6380}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: cr-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-cr_mq}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-cr_mq_password}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MGMT_PORT:-15672}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: cr-keycloak
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_HTTP_PORT: 8080
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-demo-google-client-id}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-demo-google-secret}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-demo-github-client-id}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-demo-github-secret}
+    volumes:
+      - ./docker/keycloak/cr-digital-realm.json:/opt/keycloak/data/import/cr-digital-realm.json:ro
+    ports:
+      - "${KEYCLOAK_PORT:-8180}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080; echo -e 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3; cat <&3 | grep -q '200 OK'"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: cr-api
+    environment:
+      CR_DB_HOST: postgres
+      CR_DB_PORT: 5432
+      CR_DB_NAME: ${CR_DB_NAME:-cr_digital}
+      CR_DB_USER: ${CR_DB_USER:-cr_dev}
+      CR_DB_PASSWORD: ${CR_DB_PASSWORD:-cr_dev_password}
+      JWT_ISSUER: ${JWT_ISSUER:-cr-digital-api}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-cr-digital-clients}
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-ChaveDesenvolvimentoCrDigitalNet10ComMaisDe32Bytes!!}
+    ports:
+      - "${API_PORT:-5080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    container_name: cr-worker
+    environment:
+      CR_DB_HOST: postgres
+      CR_DB_PORT: 5432
+      CR_DB_NAME: ${CR_DB_NAME:-cr_digital}
+      CR_DB_USER: ${CR_DB_USER:-cr_dev}
+      CR_DB_PASSWORD: ${CR_DB_PASSWORD:-cr_dev_password}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: http://localhost:${API_PORT:-5080}
+    container_name: cr-frontend
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+    depends_on:
+      - api
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: cr-prometheus
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: cr-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+    ports:
+      - "${GRAFANA_PORT:-3005}:3000"
+    depends_on:
+      - prometheus
+
+  whisper:
+    image: fedirz/faster-whisper-server:latest-cpu
+    container_name: cr-whisper
+    profiles: ["ai"]
+    ports:
+      - "${WHISPER_PORT:-8008}:8000"
+
+volumes:
+  cr_postgres_data:

@@ -1,0 +1,17 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY CrDigital.slnx ./
+COPY src/CrDigital.Domain/CrDigital.Domain.csproj src/CrDigital.Domain/
+COPY src/CrDigital.Application/CrDigital.Application.csproj src/CrDigital.Application/
+COPY src/CrDigital.Infrastructure/CrDigital.Infrastructure.csproj src/CrDigital.Infrastructure/
+COPY src/CrDigital.Api/CrDigital.Api.csproj src/CrDigital.Api/
+RUN dotnet restore src/CrDigital.Api/CrDigital.Api.csproj
+COPY src/ src/
+RUN dotnet publish src/CrDigital.Api/CrDigital.Api.csproj -c Release -o /app/publish --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+WORKDIR /app
+COPY --from=build /app/publish .
+ENV ASPNETCORE_URLS=http://+:8080
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "CrDigital.Api.dll"]
