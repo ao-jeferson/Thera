@@ -105,3 +105,20 @@ Sua missão é desenvolver uma nova solução de backend que substitua a aplica�
    - Inclua um arquivo `DECISOES.md` (ou seção dedicada no README da sua solução) explicando as escolhas técnicas, estratégias de otimização adotadas e trade-offs avaliados.
 6. **Critérios de Entrega:**
    - Forneça instruções claras e reproduzíveis para compilação, execução da aplicação e execução dos testes automatizados.
+
+---
+
+## 5. Comparativo: Legado (`legado/`) vs. Nova Solução (`cr-digital/`)
+
+| Dimensão | Legado (`legado/`) | Nova Solução (`cr-digital/`) |
+| :--- | :--- | :--- |
+| **Runtime & Arquitetura** | `.NET 8`, `HttpListener` manual, classes acopladas e estado global estático | **`.NET 10 LTS`**, Clean Architecture + DDD + SOLID + CQRS leve + Worker Outbox |
+| **Consultas SQL & Conexões** | `Pooling=false`, concatenação SQL, explosão N+1 (**20–96 queries/req**) | `NpgsqlDataSource` (Pool 5–50), Dapper parametrizado + CTEs (**1–2 queries/req**) + Cache Redis |
+| **Latência & Carga Medida** | `150–671 ms` por requisição | **`15–53 ms`** por requisição · **`558,6 req/s`** (50 VUs contínuos, 0 erros) |
+| **Banco de Dados** | Sem índices secundários e sem FK auto-referenciada em `escalonamento` | **44+ índices**, FKs/constraints, `audit_log` imutável, dicionário (`COMMENT ON`) e **particionamento `RANGE`** |
+| **Segurança & Multi-Tenant** | Sem autenticação, sem controle de acesso e sem isolamento | **SSO (SAML 2.0, Google, GitHub via Keycloak)**, **JWT + Refresh Token**, **2FA (TOTP)**, **RBAC `N1..N5`** e **Multi-Tenant** |
+| **Tempo Real & Integrações** | Apenas `GET` síncrono | **SignalR** (cronômetro/ata ao vivo), **RabbitMQ**, `Idempotency-Key`, Rate Limit, conectores **Teams/Meet** e **Transcrição + Tradução** |
+| **Frontend & UX** | Inexistente | **React + TypeScript** multi-tela (Dashboard, Rituais, War Room, PIAPs), Recharts, relatórios `.md`/CSV/PDF e **WCAG 2.1 AA** |
+| **Observabilidade & Testes** | Logs em memória; sem suíte de testes | **Swagger** (`/swagger`), **OpenTelemetry (`/metrics`) + Prometheus + Grafana**, **21** Unit + **5** Regressão + **2** Integração + **Vitest** + **Playwright E2E/Axe** |
+
+Consulte a documentação completa da nova solução em [`cr-digital/README.md`](./cr-digital/README.md).
