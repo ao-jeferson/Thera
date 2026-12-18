@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Activity, AlertOctagon, Download, SlidersHorizontal, TrendingDown, TrendingUp } from 'lucide-react';
+import { Activity, AlertOctagon, Clock, Download, Gauge, SlidersHorizontal, Trash2, TrendingDown, TrendingUp, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api, type KpiDetalhe } from '../../api/client';
@@ -67,6 +67,22 @@ export function DashboardSection() {
 
   const ultimo = data?.snapshots[0];
   const kpisEmAtencao = ultimo?.kpis.filter((k) => k.semaforo !== 'VERDE') ?? [];
+  const tendenciaInfo = (() => {
+    const t = ultimo?.tendencia ?? 'ESTAVEL';
+    if (t === 'MELHORA') return { texto: 'MELHORA', classe: 'trend-verde', semaforo: 'VERDE' as const, Icon: TrendingUp };
+    if (t === 'QUEDA') return { texto: 'QUEDA', classe: 'trend-vermelho', semaforo: 'VERMELHO' as const, Icon: TrendingDown };
+    return { texto: 'ESTÁVEL', classe: 'trend-amarelo', semaforo: 'AMARELO' as const, Icon: Activity };
+  })();
+  const TendenciaIcon = tendenciaInfo.Icon;
+
+  const iconeKpi = (nome: string) => {
+    const n = nome.toLowerCase();
+    if (n.includes('delay')) return <Clock size={16} aria-hidden="true" />;
+    if (n.includes('speed')) return <Zap size={16} aria-hidden="true" />;
+    if (n.includes('waste')) return <Trash2 size={16} aria-hidden="true" />;
+    return <Gauge size={16} aria-hidden="true" />;
+  };
+
   const serieGrafico = [...(data?.snapshots ?? [])].reverse().map((s) => ({
     periodo: s.periodo.slice(5),
     OEE: Number(s.oee.toFixed(1)),
@@ -82,22 +98,17 @@ export function DashboardSection() {
           <h2 id="kpi-heading">
             Painel Executivo — {data?.planta.nome} ({data?.planta.codigo})
           </h2>
-          <p className="subtitle">
-            Período: <strong>{ultimo?.periodo ?? '-'}</strong> · Consulta em{' '}
-            <strong>{data?.tempo_ms} ms</strong> ({data?.consultas_sql} SQL)
-          </p>
+          <div className="piap-flags" style={{ marginTop: 6 }}>
+            <span className="pill">Período: {ultimo?.periodo ?? '-'}</span>
+            <span className="pill">{data?.tempo_ms} ms</span>
+            <span className="pill">{data?.consultas_sql} SQL</span>
+          </div>
         </div>
 
         <div className="timer-actions">
-          <div className="trend-pill" aria-label={`Tendência OEE: ${ultimo?.tendencia}`}>
-            {ultimo?.tendencia === 'MELHORA' ? (
-              <TrendingUp size={16} aria-hidden="true" />
-            ) : ultimo?.tendencia === 'QUEDA' ? (
-              <TrendingDown size={16} aria-hidden="true" />
-            ) : (
-              <Activity size={16} aria-hidden="true" />
-            )}
-            <span>Tendência: {ultimo?.tendencia ?? 'ESTAVEL'}</span>
+          <div className={`trend-pill ${tendenciaInfo.classe}`} aria-label={`Tendência OEE: ${tendenciaInfo.texto}`}>
+            <TendenciaIcon size={16} aria-hidden="true" />
+            <span>Tendência: {tendenciaInfo.texto}</span>
           </div>
 
           <button type="button" className="btn btn-secondary" onClick={exportarRelatorioCsv}>
@@ -111,10 +122,19 @@ export function DashboardSection() {
       <div className="kpi-grid">
         {ultimo?.kpis.map((kpi) => {
           const pct = kpi.meta > 0 ? Math.min(100, Math.round((kpi.valor_efetivo / kpi.meta) * 100)) : 0;
+          const borderClass =
+            kpi.semaforo === 'VERDE'
+              ? 'kpi-card-verde'
+              : kpi.semaforo === 'AMARELO'
+                ? 'kpi-card-amarelo'
+                : 'kpi-card-vermelho';
           return (
-            <article key={kpi.indicador_id} className="kpi-card">
+            <article key={kpi.indicador_id} className={`kpi-card ${borderClass}`}>
               <header className="kpi-card-header">
-                <h3>{kpi.nome}</h3>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span className="kpi-icon-badge">{iconeKpi(kpi.nome)}</span>
+                  <h3>{kpi.nome}</h3>
+                </div>
                 <SemaforoBadge semaforo={kpi.semaforo} />
               </header>
               <div className="kpi-value">
@@ -152,9 +172,12 @@ export function DashboardSection() {
       {/* Gráfico Histórico dos Últimos 10 Períodos */}
       {serieGrafico.length > 0 && (
         <div className="attention-map" role="region" aria-label="Tendência histórica dos indicadores">
-          <div className="attention-header">
-            <TrendingUp size={18} aria-hidden="true" />
-            <h3>Tendência Histórica (Últimos {serieGrafico.length} Períodos)</h3>
+          <div className="attention-header" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <TendenciaIcon size={18} aria-hidden="true" />
+              <h3>Tendência Histórica ({serieGrafico.length} Períodos)</h3>
+            </div>
+            <SemaforoBadge semaforo={tendenciaInfo.semaforo} />
           </div>
           <div style={{ width: '100%', height: 240 }}>
             <ResponsiveContainer>
@@ -188,8 +211,11 @@ export function DashboardSection() {
             ) : (
               <ul>
                 {kpisEmAtencao.map((k) => (
-                  <li key={k.indicador_id}>
-                    <strong>{k.nome}:</strong> {k.valor_efetivo.toFixed(2)}{k.unidade} (Meta {k.meta}{k.unidade}) — {k.semaforo}
+                  <li key={k.indicador_id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                    <span>
+                      <strong>{k.nome}:</strong> {k.valor_efetivo.toFixed(2)}{k.unidade} (Meta {k.meta}{k.unidade})
+                    </span>
+                    <SemaforoBadge semaforo={k.semaforo} />
                   </li>
                 ))}
               </ul>

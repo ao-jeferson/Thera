@@ -7,7 +7,7 @@ test.describe('CR Digital — Jornada E2E Completa (Cadastro, 2FA E-mail, GitHub
     await page.goto('/');
 
     // 1. Sem login: Login Gate protege dados fabris
-    await expect(page.getByRole('heading', { name: /Bem-vindo ao CR Digital/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Excelência Operacional em Tempo Real/i })).toBeVisible();
     await expect(page.getByText(/Unidade Industrial Alfa/i)).not.toBeVisible();
     await page.waitForTimeout(2500);
 
@@ -110,10 +110,12 @@ test.describe('CR Digital — Jornada E2E Completa (Cadastro, 2FA E-mail, GitHub
     await page.waitForTimeout(600);
     await page.getByRole('button', { name: 'Fechar' }).click();
 
-    // 9. Página Como Usar + Auditoria WCAG
+    // 9. Página Como Usar + Tema Escuro + Auditoria WCAG
     await page.getByRole('link', { name: 'Como Usar' }).click();
     await expect(page.getByRole('heading', { name: /Como Usar o CR Digital/i })).toBeVisible();
-    await page.waitForTimeout(2500);
+    await page.getByRole('button', { name: /Alternar para tema escuro/i }).click();
+    await expect(page.getByRole('button', { name: /Alternar para tema claro/i })).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForTimeout(1500);
 
     const accessibilityResults = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa'])
