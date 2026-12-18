@@ -1,3 +1,4 @@
+import { Chip } from '@mui/material';
 import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
 
 interface Props {
@@ -5,34 +6,49 @@ interface Props {
 }
 
 /**
- * Semáforo acessível (WCAG 2.1 AA): combina cor, ícone distinto e rótulo textual
- * para não depender exclusivamente de percepção cromática (daltonismo).
+ * Semáforo acessível (WCAG 2.1 AA) com Material UI Chip:
+ * combina cor semântica, ícone distinto e rótulo textual.
  */
 export function SemaforoBadge({ semaforo }: Props) {
   const norm = semaforo.toUpperCase();
 
   if (norm === 'VERDE') {
     return (
-      <span className="badge badge-verde" aria-label="Status: No prazo (Verde)">
-        <CheckCircle2 size={15} aria-hidden="true" />
-        <span>NO PRAZO</span>
-      </span>
+      <Chip
+        size="small"
+        color="success"
+        variant="filled"
+        icon={<CheckCircle2 size={14} aria-hidden="true" />}
+        label="NO PRAZO"
+        aria-label="Status: No prazo (Verde)"
+        sx={{ fontWeight: 700 }}
+      />
     );
   }
 
   if (norm === 'AMARELO') {
     return (
-      <span className="badge badge-amarelo" aria-label="Status: Em alerta (Amarelo)">
-        <AlertTriangle size={15} aria-hidden="true" />
-        <span>ALERTA</span>
-      </span>
+      <Chip
+        size="small"
+        color="warning"
+        variant="filled"
+        icon={<AlertTriangle size={14} aria-hidden="true" />}
+        label="ALERTA"
+        aria-label="Status: Em alerta (Amarelo)"
+        sx={{ fontWeight: 700 }}
+      />
     );
   }
 
   return (
-    <span className="badge badge-vermelho" aria-label="Status: Crítico (Vermelho)">
-      <XCircle size={15} aria-hidden="true" />
-      <span>CRÍTICO</span>
-    </span>
+    <Chip
+      size="small"
+      color="error"
+      variant="filled"
+      icon={<XCircle size={14} aria-hidden="true" />}
+      label="CRÍTICO"
+      aria-label="Status: Crítico (Vermelho)"
+      sx={{ fontWeight: 700 }}
+    />
   );
 }
