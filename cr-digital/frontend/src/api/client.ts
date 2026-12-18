@@ -157,7 +157,11 @@ export const api = {
   obterResumoReuniao: (reuniaoId: number) =>
     fetchJson<{
       reuniao: ReuniaoItem & { resumo_texto: string | null };
+      tempo_total_pilares_segundos: number;
       participantes: { pessoa_id: number; nome: string; cargo: string | null; presente: boolean; papel: string | null }[];
       pilares: { pilar_id: number; descricao: string; ordem: number; timer_segundos: number; observacao: string | null }[];
+      indicadores: KpiDetalhe[];
+      planos_acao: { id: number; dono: string; descricao: string | null; prazo: string; status: string | null; semaforo: string | null; concluido: boolean }[];
+      piaps: PiapItem[];
     }>(`/api/reunioes/${reuniaoId}/resumo`),
 };
