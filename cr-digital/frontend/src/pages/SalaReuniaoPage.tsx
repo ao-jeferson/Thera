@@ -93,18 +93,18 @@ export function SalaReuniaoPage() {
   const formatTimer = (s: number) =>
     `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
-  const exportarAta = () => {
+  const exportarAtaMarkdown = () => {
     const presentes =
       data?.participantes
         .filter((p) => presencas[p.pessoa_id])
         .map((p) => `${p.nome} (${p.papel ?? 'Participante'})`)
         .join(', ') ?? '';
-    const conteudo = `ATA REUNIÃO #${reuniaoId} (${data?.reuniao.nivel})\nPlanta: ${data?.reuniao.planta_nome}\nData: ${data?.reuniao.data_reuniao}\nPresentes: ${presentes}\n\nSíntese:\n${ataTexto}`;
-    const blob = new Blob([conteudo], { type: 'text/plain;charset=utf-8;' });
+    const conteudo = `# Ata da Reunião #${reuniaoId} (${data?.reuniao.nivel})\n\n- **Planta:** ${data?.reuniao.planta_nome}\n- **Data:** ${data?.reuniao.data_reuniao}\n- **Presentes:** ${presentes}\n\n## Síntese\n\n${ataTexto}\n`;
+    const blob = new Blob([conteudo], { type: 'text/markdown;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `ata-reuniao-${reuniaoId}.txt`;
+    a.download = `ata-reuniao-${reuniaoId}.md`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -373,8 +373,11 @@ export function SalaReuniaoPage() {
             </div>
 
             <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
-              <button type="button" className="btn btn-secondary" onClick={exportarAta}>
-                <FileText size={16} aria-hidden="true" /> Exportar Ata (.txt)
+              <button type="button" className="btn btn-secondary" onClick={exportarAtaMarkdown}>
+                <FileText size={16} aria-hidden="true" /> Exportar Ata (.md)
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
+                <FileText size={16} aria-hidden="true" /> Imprimir / PDF
               </button>
               <button type="button" className="btn btn-primary" onClick={encerrarReuniao}>
                 <CheckCircle2 size={16} aria-hidden="true" /> Encerrar Reunião

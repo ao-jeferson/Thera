@@ -95,6 +95,17 @@ export function App() {
             </div>
           </header>
 
+          {!session && (
+            <div className="demo-banner" role="status">
+              <span>
+                <strong>Modo Demonstração (Somente Leitura):</strong> em produção, dados industriais exigem login SSO/JWT.
+              </span>
+              <button type="button" className="btn btn-secondary" style={{ minHeight: 34, padding: '4px 12px' }} onClick={() => setAuthOpen(true)}>
+                Fazer Login
+              </button>
+            </div>
+          )}
+
           <main id="main-content" className="main-grid">
             <Routes>
               <Route path="/" element={<DashboardSection />} />

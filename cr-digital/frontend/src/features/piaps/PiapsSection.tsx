@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Download, Eye, FileSpreadsheet, FileText, Flame, LifeBuoy, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Eye, FileSpreadsheet, FileText, Flame, LifeBuoy, Printer, Search } from 'lucide-react';
 import { api, type PiapItem } from '../../api/client';
 
 export function PiapsSection() {
@@ -62,26 +62,26 @@ export function PiapsSection() {
     URL.revokeObjectURL(url);
   };
 
-  const exportarRelatorioTxt = () => {
+  const exportarRelatorioMarkdown = () => {
     const cabecalho = [
-      'RELATÓRIO EXECUTIVO DE ANOMALIAS OPERACIONAIS (PIAPS)',
-      `Gerado em: ${new Date().toLocaleString('pt-BR')}`,
-      `Total na base: ${data?.total_registros ?? 0} | Exibidos no filtro: ${itensFiltrados.length}`,
-      `Métricas: Top 3=${totalTop3} | Go & See=${totalGoAndSee} | Suporte=${totalSuporte} | Escalonados=${totalEscalonados}`,
-      '------------------------------------------------------------------------',
+      '# Relatório Executivo — Anomalias Operacionais (PIAPS)',
+      '',
+      `- **Gerado em:** ${new Date().toLocaleString('pt-BR')}`,
+      `- **Total na base:** ${data?.total_registros ?? 0} | **Exibidos no filtro:** ${itensFiltrados.length}`,
+      `- **Métricas:** Top 3: \`${totalTop3}\` | Go & See: \`${totalGoAndSee}\` | Suporte: \`${totalSuporte}\` | Escalonados: \`${totalEscalonados}\``,
+      '',
+      '| ID | Status | Autor | Problema | Impacto | Ação Imediata |',
+      '| :--- | :--- | :--- | :--- | :--- | :--- |',
     ];
-    const corpo = itensFiltrados.map(
+    const linhas = itensFiltrados.map(
       (p) =>
-        `#${p.id} [${p.status ?? 'ABERTO'}] (${p.criado_em}) - Autor: ${p.criado_por?.nome ?? 'Operação'}\n` +
-        `  Problema: ${p.problema}\n` +
-        `  Impacto : ${p.impacto}\n` +
-        `  Ação    : ${p.acao_imediata}\n`
+        `| #${p.id} | ${p.status ?? 'ABERTO'} | ${p.criado_por?.nome ?? 'Operação'} | ${(p.problema ?? '').replaceAll('|', '/')} | ${(p.impacto ?? '').replaceAll('|', '/')} | ${(p.acao_imediata ?? '').replaceAll('|', '/')} |`
     );
-    const blob = new Blob([[...cabecalho, ...corpo].join('\n')], { type: 'text/plain;charset=utf-8;' });
+    const blob = new Blob([[...cabecalho, ...linhas].join('\n')], { type: 'text/markdown;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `relatorio-executivo-piaps-p${page}.txt`;
+    a.download = `relatorio-executivo-piaps-p${page}.md`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -101,11 +101,15 @@ export function PiapsSection() {
         <div className="timer-actions">
           <button type="button" className="btn btn-secondary" onClick={exportarCsv} disabled={itensFiltrados.length === 0}>
             <FileSpreadsheet size={16} aria-hidden="true" />
-            <span>Exportar CSV</span>
+            <span>CSV</span>
           </button>
-          <button type="button" className="btn btn-primary" onClick={exportarRelatorioTxt} disabled={itensFiltrados.length === 0}>
+          <button type="button" className="btn btn-secondary" onClick={exportarRelatorioMarkdown} disabled={itensFiltrados.length === 0}>
             <Download size={16} aria-hidden="true" />
-            <span>Relatório Executivo</span>
+            <span>Relatório (.md)</span>
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => window.print()} disabled={itensFiltrados.length === 0}>
+            <Printer size={16} aria-hidden="true" />
+            <span>Imprimir / PDF</span>
           </button>
         </div>
       </div>
