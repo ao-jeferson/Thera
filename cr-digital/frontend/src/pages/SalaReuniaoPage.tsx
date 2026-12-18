@@ -6,6 +6,7 @@ import {
   CheckSquare,
   ClipboardList,
   Clock,
+  Copy,
   FileText,
   Flame,
   Layers,
@@ -38,6 +39,13 @@ export function SalaReuniaoPage() {
   const [obsPilar, setObsPilar] = useState('');
   const [encerramentoMsg, setEncerramentoMsg] = useState<string | null>(null);
   const [presencas, setPresencas] = useState<Record<number, boolean>>({});
+  const [linkCopiado, setLinkCopiado] = useState(false);
+
+  const copiarConvite = () => {
+    navigator.clipboard?.writeText(window.location.href).catch(() => {});
+    setLinkCopiado(true);
+    window.setTimeout(() => setLinkCopiado(false), 2500);
+  };
 
   const { data, isLoading } = useQuery({
     queryKey: ['reuniao-resumo', reuniaoId],
@@ -149,9 +157,15 @@ export function SalaReuniaoPage() {
               <strong>{qtdPresentes}/{data?.participantes.length ?? 0}</strong>
             </p>
           </div>
-          <span className="pill">
-            <Radio size={14} aria-hidden="true" /> SignalR: {signalrOk ? 'Conectado ao vivo' : 'Modo local'}
-          </span>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-secondary" onClick={copiarConvite}>
+              <Copy size={14} aria-hidden="true" />
+              <span>{linkCopiado ? 'Link Copiado!' : 'Convidar (Copiar Link)'}</span>
+            </button>
+            <span className="pill">
+              <Radio size={14} aria-hidden="true" /> SignalR: {signalrOk ? 'Conectado ao vivo' : 'Modo local'}
+            </span>
+          </div>
         </div>
 
         {/* Cronômetro por Pilar sempre visível */}

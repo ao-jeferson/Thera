@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, ChevronLeft, ChevronRight, DoorOpen } from 'lucide-react';
+import { CalendarPlus, ChevronLeft, ChevronRight, Copy, DoorOpen } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
@@ -11,6 +11,14 @@ export function RituaisPage() {
   const [novoNivel, setNovoNivel] = useState('N1');
   const [novaData, setNovaData] = useState(() => new Date().toISOString().slice(0, 10));
   const [erroCriacao, setErroCriacao] = useState<string | null>(null);
+  const [copiadoId, setCopiadoId] = useState<number | null>(null);
+
+  const copiarLinkSala = (reuniaoId: number) => {
+    const url = `${window.location.origin}/reunioes/${reuniaoId}`;
+    navigator.clipboard?.writeText(url).catch(() => {});
+    setCopiadoId(reuniaoId);
+    window.setTimeout(() => setCopiadoId(null), 2500);
+  };
 
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -152,7 +160,7 @@ export function RituaisPage() {
                     <td>{r.total_piaps}</td>
                     <td>{r.total_planos_abertos}</td>
                     <td>{r.status}</td>
-                    <td>
+                    <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       <button
                         type="button"
                         className="btn btn-secondary"
@@ -161,6 +169,16 @@ export function RituaisPage() {
                       >
                         <DoorOpen size={14} aria-hidden="true" />
                         <span>Entrar na Sala</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ minHeight: 36, padding: '4px 10px' }}
+                        onClick={() => copiarLinkSala(r.id)}
+                        aria-label={`Copiar link da sala #${r.id}`}
+                      >
+                        <Copy size={14} aria-hidden="true" />
+                        <span>{copiadoId === r.id ? 'Copiado!' : 'Link'}</span>
                       </button>
                     </td>
                   </tr>
