@@ -22,6 +22,12 @@ export function App() {
   const { plantaId, setPlantaId, highContrast, toggleHighContrast, session, setSession } = useAppStore();
   const [authOpen, setAuthOpen] = useState(false);
   const theme = useMemo(() => createCrTheme(highContrast), [highContrast]);
+  const abrirAuthModal = () => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    setAuthOpen(true);
+  };
 
   return (
     <ThemeProvider theme={theme}>
@@ -115,7 +121,7 @@ export function App() {
                   <Button
                     variant="contained"
                     color="primary"
-                    onClick={() => setAuthOpen(true)}
+                    onClick={abrirAuthModal}
                     startIcon={<LogIn size={16} aria-hidden="true" />}
                   >
                     Entrar / Criar Conta
@@ -129,7 +135,7 @@ export function App() {
                 severity="info"
                 sx={{ borderRadius: 0, justifyContent: 'space-between', alignItems: 'center' }}
                 action={
-                  <Button color="inherit" size="small" variant="outlined" onClick={() => setAuthOpen(true)}>
+                  <Button color="inherit" size="small" variant="outlined" onClick={abrirAuthModal}>
                     Fazer Login
                   </Button>
                 }

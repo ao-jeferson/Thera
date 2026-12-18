@@ -41,7 +41,12 @@ test.describe('CR Digital — Fluxos Multi-Tela E2E e Acessibilidade WCAG', () =
     await page.getByRole('button', { name: /Entrar \/ Criar com SAML Corporativo/i }).click();
     await expect(page.getByRole('button', { name: /Sair da conta Usuário SAML/i })).toBeVisible();
 
-    // 7. Auditoria WCAG 2.1 A/AA
+    // 7. Criar nova reunião real autenticado (valida Content-Type JSON sem 415)
+    await page.getByRole('link', { name: /Rituais \(N1–N5\)/i }).click();
+    await page.getByRole('button', { name: /Criar e Entrar na Sala/i }).click();
+    await expect(page.getByRole('heading', { name: /Sala de Reunião #/i })).toBeVisible();
+
+    // 8. Auditoria WCAG 2.1 A/AA
     const accessibilityResults = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa'])
       .analyze();
