@@ -95,6 +95,9 @@ CREATE TABLE IF NOT EXISTS usuario (
     external_subject VARCHAR(255),
     totp_secret_encrypted TEXT,
     totp_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    email_2fa_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    email_otp_code VARCHAR(10),
+    email_otp_expires_at TIMESTAMPTZ,
     ativo BOOLEAN NOT NULL DEFAULT TRUE,
     criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT uq_usuario_tenant_email UNIQUE (tenant_id, email)

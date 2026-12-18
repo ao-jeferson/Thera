@@ -1,5 +1,5 @@
 import { Alert, Box, Button, Dialog, DialogContent, DialogTitle, Divider, IconButton, Stack, Tab, Tabs, TextField, Typography } from '@mui/material';
-import { KeyRound, ShieldCheck, UserPlus, X } from 'lucide-react';
+import { KeyRound, Mail, ShieldCheck, UserPlus, X } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../../api/client';
 import { useAppStore } from '../../store/useAppStore';
@@ -16,19 +16,23 @@ export function AuthModal({ open, onClose }: Props) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [nivelMaximo, setNivelMaximo] = useState('N2');
+  const [canal2Fa, setCanal2Fa] = useState<'NONE' | 'TOTP' | 'EMAIL'>('NONE');
   const [totpCode, setTotpCode] = useState('');
   const [needs2Fa, setNeeds2Fa] = useState(false);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [loadingProvider, setLoadingProvider] = useState<string | null>(null);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErro(null);
+    setInfoMsg(null);
     setLoadingProvider('LOCAL');
     try {
       const res = await api.login(email, password, needs2Fa ? totpCode : undefined);
       if (res.requiresTwoFactor) {
         setNeeds2Fa(true);
+        setInfoMsg('2FA ativo! Informe o código do Authenticator ou clique em "Enviar código por E-mail".');
       } else if (res.accessToken && res.refreshToken) {
         setSession({
           accessToken: res.accessToken,
@@ -37,6 +41,10 @@ export function AuthModal({ open, onClose }: Props) {
           nivelMaximo: res.nivelMaximo ?? 'N1',
           tenantId: res.tenantId,
         });
+        setNeeds2Fa(false);
+        setTotpCode('');
+        setEmail('');
+        setPassword('');
         onClose();
       }
     } catch (err) {
@@ -46,13 +54,30 @@ export function AuthModal({ open, onClose }: Props) {
     }
   };
 
+  const handleEnviarOtpEmail = async () => {
+    setErro(null);
+    try {
+      const res = await api.sendEmailOtp(email);
+      setInfoMsg(`Código enviado para ${email} (Dev OTP: ${res.codigo_dev})`);
+    } catch (err) {
+      setErro((err as Error).message);
+    }
+  };
+
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setErro(null);
+    setInfoMsg(null);
     setLoadingProvider('REGISTER');
     try {
       const res = await api.register(nome, email, password, plantaId, nivelMaximo);
       if (res.accessToken && res.refreshToken) {
+        if (canal2Fa === 'EMAIL') {
+          await api.enableEmail2Fa(res.accessToken);
+        } else if (canal2Fa === 'TOTP') {
+          await api.setupTotp(res.accessToken);
+        }
+
         setSession({
           accessToken: res.accessToken,
           refreshToken: res.refreshToken,
@@ -60,6 +85,10 @@ export function AuthModal({ open, onClose }: Props) {
           nivelMaximo: res.nivelMaximo,
           tenantId: res.tenantId,
         });
+        setAba('login');
+        setNome('');
+        setEmail('');
+        setPassword('');
         onClose();
       }
     } catch (err) {
@@ -71,6 +100,7 @@ export function AuthModal({ open, onClose }: Props) {
 
   const handleSso = async (provider: 'GOOGLE' | 'GITHUB' | 'SAML') => {
     setErro(null);
+    setInfoMsg(null);
     setLoadingProvider(provider);
     try {
       const emailSso = email.trim() || `usuario.${provider.toLowerCase()}@planta.com`;
@@ -92,7 +122,7 @@ export function AuthModal({ open, onClose }: Props) {
   };
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs" aria-labelledby="auth-modal-title">
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="auth-modal-title">
       <DialogTitle id="auth-modal-title" sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span>Acesso CR Digital (SSO / 2FA)</span>
         <IconButton onClick={onClose} aria-label="Fechar modal de login" size="small">
@@ -107,12 +137,17 @@ export function AuthModal({ open, onClose }: Props) {
               {erro}
             </Alert>
           )}
+          {infoMsg && (
+            <Alert severity="info" role="status" aria-live="polite">
+              {infoMsg}
+            </Alert>
+          )}
 
           <Box>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
               <strong>Primeiro acesso via SSO?</strong> Sua conta é criada automaticamente ao entrar pelo provedor:
             </Typography>
-            <Stack spacing={1}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
               <Button
                 variant="outlined"
                 color="primary"
@@ -121,7 +156,7 @@ export function AuthModal({ open, onClose }: Props) {
                 onClick={() => handleSso('SAML')}
                 disabled={loadingProvider !== null}
               >
-                {loadingProvider === 'SAML' ? 'Conectando SAML...' : 'Entrar / Criar com SAML Corporativo'}
+                {loadingProvider === 'SAML' ? 'Conectando...' : 'SAML'}
               </Button>
               <Button
                 variant="outlined"
@@ -130,7 +165,7 @@ export function AuthModal({ open, onClose }: Props) {
                 onClick={() => handleSso('GOOGLE')}
                 disabled={loadingProvider !== null}
               >
-                {loadingProvider === 'GOOGLE' ? 'Conectando Google...' : 'Entrar / Criar com Google'}
+                {loadingProvider === 'GOOGLE' ? 'Conectando...' : 'Google'}
               </Button>
               <Button
                 variant="outlined"
@@ -139,7 +174,7 @@ export function AuthModal({ open, onClose }: Props) {
                 onClick={() => handleSso('GITHUB')}
                 disabled={loadingProvider !== null}
               >
-                {loadingProvider === 'GITHUB' ? 'Conectando GitHub...' : 'Entrar / Criar com GitHub'}
+                {loadingProvider === 'GITHUB' ? 'Conectando...' : 'GitHub'}
               </Button>
             </Stack>
           </Box>
@@ -148,7 +183,7 @@ export function AuthModal({ open, onClose }: Props) {
 
           <Tabs
             value={aba}
-            onChange={(_, v) => { setAba(v); setErro(null); }}
+            onChange={(_, v) => { setAba(v); setErro(null); setInfoMsg(null); }}
             variant="fullWidth"
             aria-label="Modo de acesso local"
           >
@@ -157,7 +192,7 @@ export function AuthModal({ open, onClose }: Props) {
           </Tabs>
 
           {aba === 'login' ? (
-            <Box component="form" onSubmit={handleLogin}>
+            <form onSubmit={handleLogin}>
               <Stack spacing={1.5}>
                 <TextField
                   label="E-mail corporativo"
@@ -178,15 +213,27 @@ export function AuthModal({ open, onClose }: Props) {
                   onChange={(e) => setPassword(e.target.value)}
                 />
                 {needs2Fa && (
-                  <TextField
-                    label="Código 2FA (Authenticator)"
-                    slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 6 } }}
-                    required
-                    fullWidth
-                    size="small"
-                    value={totpCode}
-                    onChange={(e) => setTotpCode(e.target.value)}
-                  />
+                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                    <TextField
+                      label="Código 2FA (TOTP ou E-mail)"
+                      slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 6 } }}
+                      required
+                      fullWidth
+                      size="small"
+                      value={totpCode}
+                      onChange={(e) => setTotpCode(e.target.value)}
+                    />
+                    <Button
+                      type="button"
+                      variant="outlined"
+                      size="small"
+                      startIcon={<Mail size={15} aria-hidden="true" />}
+                      onClick={handleEnviarOtpEmail}
+                      sx={{ whiteSpace: 'nowrap' }}
+                    >
+                      Enviar E-mail
+                    </Button>
+                  </Stack>
                 )}
                 <Button
                   type="submit"
@@ -199,9 +246,9 @@ export function AuthModal({ open, onClose }: Props) {
                   {needs2Fa ? 'Validar 2FA e Entrar' : 'Entrar'}
                 </Button>
               </Stack>
-            </Box>
+            </form>
           ) : (
-            <Box component="form" onSubmit={handleRegister}>
+            <form onSubmit={handleRegister}>
               <Stack spacing={1.5}>
                 <TextField
                   label="Nome completo"
@@ -230,32 +277,49 @@ export function AuthModal({ open, onClose }: Props) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
-                <TextField
-                  select
-                  label="Nível Hierárquico"
-                  slotProps={{ select: { native: true } }}
-                  fullWidth
-                  size="small"
-                  value={nivelMaximo}
-                  onChange={(e) => setNivelMaximo(e.target.value)}
-                >
-                  <option value="N1">N1 - Operação</option>
-                  <option value="N2">N2 - Coordenação</option>
-                  <option value="N3">N3 - Gerência (Permite Override)</option>
-                  <option value="N4">N4 - Gerência Geral</option>
-                </TextField>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+                  <TextField
+                    select
+                    label="Nível Hierárquico"
+                    slotProps={{ select: { native: true } }}
+                    fullWidth
+                    size="small"
+                    value={nivelMaximo}
+                    onChange={(e) => setNivelMaximo(e.target.value)}
+                  >
+                    <option value="N1">N1 - Operação</option>
+                    <option value="N2">N2 - Coordenação</option>
+                    <option value="N3">N3 - Gerência (Permite Override)</option>
+                    <option value="N4">N4 - Gerência Geral</option>
+                  </TextField>
+
+                  <TextField
+                    select
+                    label="2º Fator (2FA)"
+                    slotProps={{ select: { native: true } }}
+                    fullWidth
+                    size="small"
+                    value={canal2Fa}
+                    onChange={(e) => setCanal2Fa(e.target.value as 'NONE' | 'TOTP' | 'EMAIL')}
+                  >
+                    <option value="NONE">Opcional (Desativado)</option>
+                    <option value="TOTP">TOTP (Authenticator)</option>
+                    <option value="EMAIL">E-mail (Código 6 dígitos)</option>
+                  </TextField>
+                </Stack>
                 <Button
                   type="submit"
                   variant="contained"
                   color="primary"
                   fullWidth
+                  aria-label="Criar Conta e Entrar"
                   startIcon={<UserPlus size={16} aria-hidden="true" />}
                   disabled={loadingProvider !== null}
                 >
-                  Criar Conta e Entrar
+                  {loadingProvider === 'REGISTER' ? 'Criando conta...' : 'Criar Conta e Entrar'}
                 </Button>
               </Stack>
-            </Box>
+            </form>
           )}
         </Stack>
       </DialogContent>

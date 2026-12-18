@@ -76,7 +76,7 @@ public sealed class AuthService(NpgsqlDataSource dataSource, IConfiguration conf
         await using var conn = await dataSource.OpenConnectionAsync(ct);
 
         var user = await conn.QueryFirstOrDefaultAsync<UsuarioRow>("""
-            SELECT id, tenant_id, email, nome, password_hash, totp_secret_encrypted, totp_enabled, ativo
+            SELECT id, tenant_id, email, nome, password_hash, totp_secret_encrypted, totp_enabled, email_2fa_enabled, email_otp_code, email_otp_expires_at, ativo
             FROM usuario
             WHERE tenant_id = @TenantId AND email = @Email;
             """, new { TenantId = tenantId, Email = emailNorm });
@@ -84,16 +84,35 @@ public sealed class AuthService(NpgsqlDataSource dataSource, IConfiguration conf
         if (user is null || !user.ativo || string.IsNullOrEmpty(user.password_hash) || !VerifyPassword(request.Password, user.password_hash))
             throw new UnauthorizedAccessException("Credenciais inválidas.");
 
-        if (user.totp_enabled)
+        var mfaAtivo = user.totp_enabled || user.email_2fa_enabled;
+        if (mfaAtivo)
         {
             if (string.IsNullOrWhiteSpace(request.TotpCode))
+            {
+                if (user.email_2fa_enabled)
+                {
+                    await GerarESalvarEmailOtpAsync(conn, user.id, ct);
+                }
                 return new AuthTokenResponse(true, null, null, null, null, user.nome, null, tenantId);
+            }
 
-            if (!ValidarTotp(user.totp_secret_encrypted!, request.TotpCode))
-                throw new UnauthorizedAccessException("Código 2FA inválido.");
+            var totpValido = user.totp_enabled && !string.IsNullOrEmpty(user.totp_secret_encrypted) && ValidarTotp(user.totp_secret_encrypted, request.TotpCode);
+            var emailValido = user.email_2fa_enabled
+                && !string.IsNullOrEmpty(user.email_otp_code)
+                && user.email_otp_expires_at.HasValue
+                && user.email_otp_expires_at.Value > DateTime.UtcNow
+                && string.Equals(user.email_otp_code.Trim(), request.TotpCode.Trim(), StringComparison.Ordinal);
+
+            if (!totpValido && !emailValido)
+                throw new UnauthorizedAccessException("Código 2FA inválido ou expirado.");
+
+            if (emailValido)
+            {
+                await conn.ExecuteAsync("UPDATE usuario SET email_otp_code = NULL, email_otp_expires_at = NULL WHERE id = @Id", new { Id = user.id });
+            }
         }
 
-        return await EmitirTokensUsuarioAsync(conn, user.id, tenantId, user.email, user.nome, user.totp_enabled, ct);
+        return await EmitirTokensUsuarioAsync(conn, user.id, tenantId, user.email, user.nome, mfaAtivo, ct);
     }
 
     public async Task<AuthTokenResponse> ProcessSsoCallbackAsync(Guid tenantId, SsoCallbackRequest request, CancellationToken ct)
@@ -106,7 +125,7 @@ public sealed class AuthService(NpgsqlDataSource dataSource, IConfiguration conf
         await using var tx = await conn.BeginTransactionAsync(ct);
 
         var user = await conn.QueryFirstOrDefaultAsync<UsuarioRow>("""
-            SELECT id, tenant_id, email, nome, password_hash, totp_secret_encrypted, totp_enabled, ativo
+            SELECT id, tenant_id, email, nome, password_hash, totp_secret_encrypted, totp_enabled, email_2fa_enabled, email_otp_code, email_otp_expires_at, ativo
             FROM usuario
             WHERE tenant_id = @TenantId AND email = @Email;
             """, new { TenantId = tenantId, Email = emailNorm }, tx);
@@ -168,6 +187,36 @@ public sealed class AuthService(NpgsqlDataSource dataSource, IConfiguration conf
 
         await conn.ExecuteAsync("UPDATE usuario SET totp_enabled = TRUE WHERE id = @Id", new { Id = usuarioId });
         return true;
+    }
+
+    public async Task<string> SendEmailOtpAsync(Guid tenantId, string email, CancellationToken ct)
+    {
+        var emailNorm = email.Trim().ToLowerInvariant();
+        await using var conn = await dataSource.OpenConnectionAsync(ct);
+        var userId = await conn.ExecuteScalarAsync<Guid?>(
+            "SELECT id FROM usuario WHERE tenant_id = @TenantId AND email = @Email AND ativo = TRUE;",
+            new { TenantId = tenantId, Email = emailNorm })
+            ?? throw new DomainException("Usuário não encontrado para envio de OTP por e-mail.");
+
+        return await GerarESalvarEmailOtpAsync(conn, userId, ct);
+    }
+
+    public async Task EnableEmailTwoFactorAsync(Guid usuarioId, CancellationToken ct)
+    {
+        await using var conn = await dataSource.OpenConnectionAsync(ct);
+        await conn.ExecuteAsync("UPDATE usuario SET email_2fa_enabled = TRUE WHERE id = @Id", new { Id = usuarioId });
+    }
+
+    private static async Task<string> GerarESalvarEmailOtpAsync(NpgsqlConnection conn, Guid usuarioId, CancellationToken ct)
+    {
+        var code = RandomNumberGenerator.GetInt32(100000, 999999).ToString();
+        await conn.ExecuteAsync(new CommandDefinition("""
+            UPDATE usuario
+            SET email_otp_code = @Code,
+                email_otp_expires_at = NOW() + INTERVAL '5 minutes'
+            WHERE id = @Id;
+            """, new { Id = usuarioId, Code = code }, cancellationToken: ct));
+        return code;
     }
 
     public async Task<AuthTokenResponse> RefreshAsync(string refreshToken, CancellationToken ct)
@@ -286,7 +335,18 @@ public sealed class AuthService(NpgsqlDataSource dataSource, IConfiguration conf
     private static string HashSha256(string input) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input)));
 
-    private sealed record UsuarioRow(Guid id, Guid tenant_id, string email, string nome, string? password_hash, string? totp_secret_encrypted, bool totp_enabled, bool ativo);
+    private sealed record UsuarioRow(
+        Guid id,
+        Guid tenant_id,
+        string email,
+        string nome,
+        string? password_hash,
+        string? totp_secret_encrypted,
+        bool totp_enabled,
+        bool email_2fa_enabled,
+        string? email_otp_code,
+        DateTime? email_otp_expires_at,
+        bool ativo);
     private sealed record AcessoRow(int? planta_id, string nivel_maximo);
     private sealed record RefreshRow(Guid id, Guid usuario_id, DateTime expires_at, DateTime? revoked_at, Guid tenant_id, string email, string nome, bool totp_enabled);
 }

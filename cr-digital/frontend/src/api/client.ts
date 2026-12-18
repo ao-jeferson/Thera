@@ -80,7 +80,7 @@ async function fetchJson<T>(path: string, options?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.erro ?? `Erro HTTP ${res.status}`);
+    throw new Error(body.detail ?? body.erro ?? body.title ?? `Erro HTTP ${res.status}`);
   }
   return res.json();
 }
@@ -141,6 +141,21 @@ export const api = {
     }>('/api/v1/auth/register', {
       method: 'POST',
       body: JSON.stringify({ nome, email, password, plantaId, nivelMaximo, papel: 'OPERADOR' }),
+    }),
+  enableEmail2Fa: (token: string) =>
+    fetchJson<{ email_2fa_enabled: boolean }>('/api/v1/auth/2fa/email/enable', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  sendEmailOtp: (email: string) =>
+    fetchJson<{ enviado: boolean; canal: string; codigo_dev: string }>('/api/v1/auth/2fa/email/send', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+  setupTotp: (token: string) =>
+    fetchJson<{ secret_base32: string; otpauth_uri: string }>('/api/v1/auth/2fa/setup', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
     }),
   criarReuniao: (token: string, plantaId: number, nivel: string, dataReuniao: string) =>
     fetchJson<{ id: number; status: string }>('/api/v1/reunioes', {

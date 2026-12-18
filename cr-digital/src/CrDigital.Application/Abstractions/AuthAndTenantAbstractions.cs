@@ -40,6 +40,8 @@ public sealed record AuthTokenResponse(
     string? NivelMaximo,
     Guid TenantId);
 
+public sealed record SendEmailOtpRequest(string Email);
+
 public interface IAuthService
 {
     Task<AuthTokenResponse> RegisterAsync(Guid tenantId, RegisterRequest request, CancellationToken ct);
@@ -47,5 +49,7 @@ public interface IAuthService
     Task<AuthTokenResponse> ProcessSsoCallbackAsync(Guid tenantId, SsoCallbackRequest request, CancellationToken ct);
     Task<(string SecretBase32, string OtpAuthUri)> SetupTwoFactorAsync(Guid usuarioId, CancellationToken ct);
     Task<bool> EnableAndVerifyTwoFactorAsync(Guid usuarioId, string code, CancellationToken ct);
+    Task<string> SendEmailOtpAsync(Guid tenantId, string email, CancellationToken ct);
+    Task EnableEmailTwoFactorAsync(Guid usuarioId, CancellationToken ct);
     Task<AuthTokenResponse> RefreshAsync(string refreshToken, CancellationToken ct);
 }

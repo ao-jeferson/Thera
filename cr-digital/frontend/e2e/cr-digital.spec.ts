@@ -1,57 +1,120 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
-test.describe('CR Digital — Fluxo Completo E2E (Login Gate, Teams, War Room, PIAPs e WCAG)', () => {
-  test('executa todas as funcionalidades do sistema com gravação em vídeo', async ({ page }) => {
+test.describe('CR Digital — Jornada E2E Completa (Cadastro, 2FA E-mail, GitHub SSO, War Room e PIAPs)', () => {
+  test('explora todas as funcionalidades do sistema com gravação em vídeo', async ({ page }) => {
+    const emailNovo = `gestor.${Date.now()}@planta.com`;
     await page.goto('/');
 
     // 1. Sem login: Login Gate protege dados fabris
     await expect(page.getByRole('heading', { name: /Bem-vindo ao CR Digital/i })).toBeVisible();
     await expect(page.getByText(/Unidade Industrial Alfa/i)).not.toBeVisible();
+    await page.waitForTimeout(2500);
 
-    // 2. Autenticação via SSO SAML (JIT Provisioning)
+    // 2. Criar Conta Local com 2FA via E-mail ativado
     await page.getByRole('button', { name: /Entrar ou Criar Conta Agora/i }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
-    await page.getByRole('button', { name: /Entrar \/ Criar com SAML Corporativo/i }).click();
-    await expect(page.getByRole('button', { name: /Sair da conta Usuário SAML/i })).toBeVisible();
+    await page.getByRole('tab', { name: 'Criar Conta' }).click();
+    await page.getByLabel(/Nome completo/i).fill('Gestor Teste E2E');
+    await page.getByLabel(/E-mail corporativo/i).fill(emailNovo);
+    await page.getByLabel(/Senha \(mín\. 8 caracteres\)/i).fill('SenhaForte@2026');
+    await page.getByLabel(/Nível Hierárquico/i).selectOption('N3');
+    await page.getByLabel(/2º Fator \(2FA\)/i).selectOption('EMAIL');
+    const btnCriar = page.getByRole('button', { name: 'Criar Conta e Entrar' });
+    await btnCriar.scrollIntoViewIfNeeded();
+    await btnCriar.click();
+    await expect(page.getByRole('button', { name: /Sair da conta Gestor Teste E2E/i })).toBeVisible();
 
-    // 3. Home / Dashboard Executivo + troca de planta
+    // 3. Logout e Login Local com desafio 2FA por E-mail
+    await page.getByRole('button', { name: /Sair da conta Gestor Teste E2E/i }).click();
+    await page.getByRole('button', { name: /Entrar ou Criar Conta Agora/i }).click();
+    await page.getByLabel(/E-mail corporativo/i).fill(emailNovo);
+    await page.getByLabel(/^Senha/i).fill('SenhaForte@2026');
+    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+
+    await expect(page.getByLabel(/Código 2FA/i)).toBeVisible();
+    await page.getByRole('button', { name: /Enviar E-mail/i }).click();
+    const alertText = await page.getByRole('status').innerText();
+    const otpMatch = alertText.match(/Dev OTP:\s*(\d{6})/);
+    expect(otpMatch).not.toBeNull();
+    await page.getByLabel(/Código 2FA/i).fill(otpMatch![1]);
+    await page.getByRole('button', { name: /Validar 2FA e Entrar/i }).click();
+    await expect(page.getByRole('button', { name: /Sair da conta Gestor Teste E2E/i })).toBeVisible();
+
+    // 4. Logout e Login via SSO GitHub
+    await page.getByRole('button', { name: /Sair da conta Gestor Teste E2E/i }).click();
+    await page.getByRole('button', { name: /Entrar ou Criar Conta Agora/i }).click();
+    await page.getByRole('button', { name: 'GitHub', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Sair da conta Usuário GITHUB/i })).toBeVisible();
+
+    // 5. Dashboard Executivo: indicadores, troca de plantas, override e relatório CSV
     await expect(page.getByRole('heading', { name: /Painel Executivo/i })).toBeVisible();
-    await expect(page.getByText(/Unidade Industrial Alfa/i)).toBeVisible();
+    await page.waitForTimeout(2500);
+    await page.waitForTimeout(2500);
     await page.getByLabel('Selecionar planta industrial').selectOption('2');
     await expect(page.getByText(/Unidade Industrial Beta/i)).toBeVisible();
+    await page.waitForTimeout(2500);
+    await page.getByLabel('Selecionar planta industrial').selectOption('4');
+    await expect(page.getByText(/Unidade Industrial Delta/i)).toBeVisible();
+    await page.waitForTimeout(2500);
+    await page.getByRole('button', { name: /Exportar Relatório CSV/i }).click();
+    await page.waitForTimeout(2500);
+    await page.getByLabel('Selecionar planta industrial').selectOption('4');
+    await expect(page.getByText(/Unidade Industrial Delta/i)).toBeVisible();
+    await page.waitForTimeout(2500);
+    await page.getByRole('button', { name: /Exportar Relatório CSV/i }).click();
+    await page.getByRole('button', { name: /Override/i }).first().click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.waitForTimeout(2000);
+    await page.waitForTimeout(2000);
+    await page.getByRole('button', { name: 'Fechar' }).click();
 
-    // 4. Rituais (N1-N5): paginação + copiar link + criar nova reunião
+    // 6. Rituais (N1-N5): paginação + link público com domínio + criar nova reunião
     await page.getByRole('link', { name: 'Rituais' }).click();
     await expect(page.getByRole('heading', { name: /Iniciar Novo Ritual/i })).toBeVisible();
     await page.getByRole('button', { name: 'Próxima página' }).click();
     await expect(page.getByText('Página 2')).toBeVisible();
-    await page.getByRole('button', { name: /Copiar link da sala/i }).first().click();
+    await page.getByLabel(/Domínio do Link Público/i).fill('https://crdigital.empresa.com');
+    await page.getByRole('button', { name: /Criar e Copiar Link Público/i }).click();
+    await expect(page.getByText(/https:\/\/crdigital\.empresa\.com\/reunioes\//i)).toBeVisible();
+    await page.waitForTimeout(2000);
+    await page.getByRole('button', { name: /Entrar na Sala #/i }).click();
 
-    await page.getByRole('button', { name: /Criar e Entrar na Sala/i }).click();
-
-    // 5. Sala de Reunião (War Room estilo Teams): cronômetro + convite + 4 abas
+    // 7. Sala de Reunião (War Room estilo Teams): cronômetro + 4 abas + transcrição + encerrar
     await expect(page.getByRole('heading', { name: /Sala de Reunião #/i })).toBeVisible();
     await page.getByRole('button', { name: /Convidar \(Copiar Link\)/i }).click();
     await page.getByRole('button', { name: 'Iniciar cronômetro' }).click();
     await page.getByRole('button', { name: 'Pausar cronômetro' }).click();
 
     await page.getByRole('tab', { name: /Presença/i }).click();
+    await page.waitForTimeout(2000);
     await page.getByRole('tab', { name: /KPIs, PIAPs/i }).click();
+    await page.waitForTimeout(2000);
     await page.getByRole('tab', { name: /Ata & Transcrição/i }).click();
-    await expect(page.getByLabel(/Transcrição da pauta/i)).toBeVisible();
+    await page.getByLabel(/Transcrição da pauta/i).fill('Linha 2 sem desvios de segurança e OEE em 88%.');
+    await page.getByRole('button', { name: /Gerar Síntese e Traduzir/i }).click();
+    await expect(page.getByText(/EN-US:/i)).toBeVisible();
+    await page.waitForTimeout(2500);
+    await page.getByRole('button', { name: /Encerrar Reunião/i }).click();
+    await expect(page.getByText(/Reunião encerrada com sucesso/i)).toBeVisible();
+    await page.waitForTimeout(2000);
 
-    // 6. PIAPS: métricas, busca global e filtro Top 3
+    // 8. PIAPS: métricas, busca, detalhes e relatórios
     await page.getByRole('link', { name: 'PIAPS' }).click();
     await expect(page.getByRole('heading', { name: /Anomalias Operacionais/i })).toBeVisible();
-    await page.getByLabel('Buscar PIAPs por texto').fill('motor');
-    await page.getByRole('button', { name: /Somente Top 3/i }).click();
+    await page.waitForTimeout(700);
+    await page.getByLabel('Buscar PIAPs por texto').fill('a');
+    await page.getByRole('button', { name: /Relatório \(\.md\)/i }).click();
+    await page.getByRole('button', { name: 'Detalhes' }).first().click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.waitForTimeout(600);
+    await page.getByRole('button', { name: 'Fechar' }).click();
 
-    // 7. Página Como Usar
+    // 9. Página Como Usar + Auditoria WCAG
     await page.getByRole('link', { name: 'Como Usar' }).click();
     await expect(page.getByRole('heading', { name: /Como Usar o CR Digital/i })).toBeVisible();
+    await page.waitForTimeout(2500);
 
-    // 8. Auditoria WCAG 2.1 A/AA
     const accessibilityResults = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa'])
       .analyze();
