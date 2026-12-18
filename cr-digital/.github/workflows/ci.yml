@@ -1,0 +1,50 @@
+name: CR Digital CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: cr_digital
+          POSTGRES_USER: cr_dev
+          POSTGRES_PASSWORD: cr_dev_password
+        ports:
+          - 55434:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore & Build (.NET 10)
+        working-directory: cr-digital
+        run: dotnet build CrDigital.slnx --configuration Release
+      - name: Run Unit Tests
+        working-directory: cr-digital
+        run: dotnet test tests/CrDigital.UnitTests --configuration Release --no-build
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install, Build & Test (React + Vitest)
+        working-directory: cr-digital/frontend
+        run: |
+          npm ci
+          npm run build
+          npx vitest run

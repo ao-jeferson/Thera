@@ -1,0 +1,95 @@
+{
+  "realm": "cr-digital",
+  "enabled": true,
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
+  "rememberMe": true,
+  "verifyEmail": false,
+  "loginWithEmailAllowed": true,
+  "clients": [
+    {
+      "clientId": "cr-digital-saml",
+      "name": "CR Digital API (SAML 2.0)",
+      "enabled": true,
+      "protocol": "saml",
+      "frontchannelLogout": true,
+      "attributes": {
+        "saml.assertion.signature": "true",
+        "saml.server.signature": "true",
+        "saml_assertion_consumer_url_post": "http://localhost:5080/api/v1/auth/sso/callback"
+      },
+      "redirectUris": [
+        "http://localhost:5080/*",
+        "http://localhost:5173/*"
+      ]
+    },
+    {
+      "clientId": "cr-digital-spa",
+      "name": "CR Digital React SPA (OIDC)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": [
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5173"
+      ]
+    }
+  ],
+  "identityProviders": [
+    {
+      "alias": "google",
+      "providerId": "google",
+      "enabled": true,
+      "trustEmail": true,
+      "storeToken": false,
+      "firstBrokerLoginFlowAlias": "first broker login",
+      "config": {
+        "clientId": "${GOOGLE_CLIENT_ID}",
+        "clientSecret": "${GOOGLE_CLIENT_SECRET}",
+        "defaultScope": "openid profile email"
+      }
+    },
+    {
+      "alias": "github",
+      "providerId": "github",
+      "enabled": true,
+      "trustEmail": true,
+      "storeToken": false,
+      "firstBrokerLoginFlowAlias": "first broker login",
+      "config": {
+        "clientId": "${GITHUB_CLIENT_ID}",
+        "clientSecret": "${GITHUB_CLIENT_SECRET}",
+        "defaultScope": "user:email"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "operador@cr.local",
+      "email": "operador@cr.local",
+      "firstName": "Operador",
+      "lastName": "Turno A",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "Operador@123", "temporary": false }]
+    },
+    {
+      "username": "gerente@cr.local",
+      "email": "gerente@cr.local",
+      "firstName": "Gerente",
+      "lastName": "Planta",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "Gerente@123", "temporary": false }]
+    },
+    {
+      "username": "diretor@cr.local",
+      "email": "diretor@cr.local",
+      "firstName": "Diretor",
+      "lastName": "Corporativo",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "Diretor@123", "temporary": false }]
+    }
+  ]
+}

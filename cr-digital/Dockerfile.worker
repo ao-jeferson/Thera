@@ -1,0 +1,15 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY CrDigital.slnx ./
+COPY src/CrDigital.Domain/CrDigital.Domain.csproj src/CrDigital.Domain/
+COPY src/CrDigital.Application/CrDigital.Application.csproj src/CrDigital.Application/
+COPY src/CrDigital.Infrastructure/CrDigital.Infrastructure.csproj src/CrDigital.Infrastructure/
+COPY src/CrDigital.Worker/CrDigital.Worker.csproj src/CrDigital.Worker/
+RUN dotnet restore src/CrDigital.Worker/CrDigital.Worker.csproj
+COPY src/ src/
+RUN dotnet publish src/CrDigital.Worker/CrDigital.Worker.csproj -c Release -o /app/publish --no-restore
+
+FROM mcr.microsoft.com/dotnet/runtime:10.0 AS runtime
+WORKDIR /app
+COPY --from=build /app/publish .
+ENTRYPOINT ["dotnet", "CrDigital.Worker.dll"]
