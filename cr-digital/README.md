@@ -35,6 +35,17 @@ docker compose up -d --build
 - **1 instância (Docker):** atende confortavelmente **centenas a ~1.500–2.000 usuários ativos** em rituais fabris (telões N1–N5 + tablets), ajustando `RATE_LIMIT_PER_MIN` para tenants grandes.
 - **Escala horizontal:** arquitetura *stateless* (JWT + Redis + Outbox/RabbitMQ + PostgreSQL particionado), pronta para **dezenas de milhares de usuários simultâneos** atrás de um Load Balancer.
 
+### Infraestrutura Recomendada (~1.000 Usuários Ativos)
+| Componente | Especificação Sugerida | Observação |
+| :--- | :--- | :--- |
+| **API `.NET 10`** | 2 réplicas (`2 vCPU / 2 GB RAM` cada) | Load Balancer + SignalR Redis Backplane |
+| **Worker `.NET 10`** | 1–2 instâncias (`1 vCPU / 1 GB RAM`) | Outbox, notificações RabbitMQ e tradução |
+| **PostgreSQL 16** | `4 vCPU / 8 GB RAM`, SSD NVMe (`50+ GB`) | `max_connections = 150`, índices e particionamento |
+| **Redis 7** | `1 vCPU / 1 GB RAM` | Cache de dashboard (`30s`) + backplane SignalR |
+| **RabbitMQ + Keycloak** | `2 vCPU / 2–3 GB RAM` (total) | Mensageria e SSO (SAML/Google/GitHub) |
+| **Frontend (Nginx/CDN)** | `1 vCPU / 512 MB RAM` | Build estático Vite servido com Gzip/Brotli |
+| **Whisper (Opcional IA)** | `4–8 vCPU / 8–16 GB RAM` (ou 1 GPU T4) | Transcrição presencial / chat de voz *on-premise* |
+
 ## Testes Automatizados e Carga
 
 ```bash
