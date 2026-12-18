@@ -17,7 +17,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { SemaforoBadge } from '../components/ui/SemaforoBadge';
 import { TranscricaoSala } from '../features/reunioes/TranscricaoSala';
@@ -30,6 +30,7 @@ type AbaSala = 'pilares' | 'presenca' | 'ocorrencias' | 'ata';
 
 export function SalaReuniaoPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const reuniaoId = Number(id ?? 1);
   const { session, timerAtivo, timerSegundos, pilarAtivo, toggleTimer, tickTimer, resetTimer } = useAppStore();
 
@@ -40,6 +41,24 @@ export function SalaReuniaoPage() {
   const [encerramentoMsg, setEncerramentoMsg] = useState<string | null>(null);
   const [presencas, setPresencas] = useState<Record<number, boolean>>({});
   const [linkCopiado, setLinkCopiado] = useState(false);
+  const [confirmarSaida, setConfirmarSaida] = useState(false);
+
+  const tentarVoltarRituais = () => {
+    if (timerAtivo || obsPilar.trim().length > 0) {
+      setConfirmarSaida(true);
+      return;
+    }
+    navigate('/rituais');
+  };
+
+  useEffect(() => {
+    if (!timerAtivo) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [timerAtivo]);
 
   const copiarConvite = () => {
     navigator.clipboard?.writeText(window.location.href).catch(() => {});
@@ -146,9 +165,9 @@ export function SalaReuniaoPage() {
       <section className="panel" aria-labelledby="sala-heading">
         <div className="panel-header">
           <div>
-            <Link to="/rituais" className="btn btn-secondary" style={{ marginBottom: 10 }}>
+            <button type="button" className="btn btn-secondary" onClick={tentarVoltarRituais} style={{ marginBottom: 10 }}>
               <ArrowLeft size={16} aria-hidden="true" /> Voltar para Rituais
-            </Link>
+            </button>
             <h2 id="sala-heading">
               Sala de Reunião #{reuniaoId} · {data?.reuniao.nivel} ({data?.reuniao.data_reuniao})
             </h2>
@@ -407,6 +426,35 @@ export function SalaReuniaoPage() {
 
           <TranscricaoSala />
         </>
+      )}
+
+      {confirmarSaida && (
+        <div className="modal-backdrop" role="presentation">
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="sair-sala-title">
+            <header className="modal-header">
+              <h2 id="sair-sala-title">Sair da Sala de Reunião?</h2>
+            </header>
+            <p className="subtitle">
+              O cronômetro está ativo ou há anotações não salvas. Deseja realmente sair desta sala?
+            </p>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+              <button type="button" className="btn btn-secondary" onClick={() => setConfirmarSaida(false)}>
+                Continuar na Sala
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  resetTimer();
+                  setConfirmarSaida(false);
+                  navigate('/rituais');
+                }}
+              >
+                Confirmar Saída
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

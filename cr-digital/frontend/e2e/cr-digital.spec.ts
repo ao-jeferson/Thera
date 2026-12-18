@@ -85,6 +85,15 @@ test.describe('CR Digital — Jornada E2E Completa (Cadastro, 2FA E-mail, GitHub
     const salaUrl = page.url();
     await page.getByRole('button', { name: /Convidar \(Copiar Link\)/i }).click();
     await page.getByRole('button', { name: 'Iniciar cronômetro' }).click();
+    // Valida confirmação ao tentar voltar com cronômetro ativo e ao tentar sair da conta na sala
+    await page.getByRole('button', { name: /Voltar para Rituais/i }).click();
+    await expect(page.getByRole('dialog', { name: /Sair da Sala de Reunião\?/i })).toBeVisible();
+    await page.getByRole('button', { name: 'Continuar na Sala' }).click();
+
+    await page.getByRole('button', { name: /Sair da conta/i }).click();
+    await expect(page.getByRole('dialog', { name: /Confirmar saída da sessão\?/i })).toBeVisible();
+    await page.getByRole('button', { name: 'Continuar na sessão' }).click();
+
     await page.getByRole('button', { name: 'Pausar cronômetro' }).click();
 
     // Segundo participante (Diretor via Google SSO) entra na mesma sala pelo link público
@@ -136,5 +145,10 @@ test.describe('CR Digital — Jornada E2E Completa (Cadastro, 2FA E-mail, GitHub
       .withTags(['wcag2a', 'wcag2aa'])
       .analyze();
     expect(accessibilityResults.violations).toEqual([]);
+
+    // 10. Header/Footer fixos e clique no logo retorna para Home Dashboard
+    await expect(page.getByRole('contentinfo')).toBeVisible();
+    await page.getByRole('link', { name: 'Ir para a Home Dashboard' }).click();
+    await expect(page.getByRole('heading', { name: /Painel Executivo/i })).toBeVisible();
   });
 });
