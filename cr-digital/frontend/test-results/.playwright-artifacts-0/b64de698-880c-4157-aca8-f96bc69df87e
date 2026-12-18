@@ -1,0 +1,5 @@
+Planta,Periodo,Indicador,Real,Override,ValorEfetivo,Meta,Semaforo
+"Unidade Industrial Delta",2026-12-31,"Delay",1.73,,1.73,8,VERDE
+"Unidade Industrial Delta",2026-12-31,"Speed Loss",1.84,,1.84,10,VERDE
+"Unidade Industrial Delta",2026-12-31,"Waste",4.25,,4.25,5,AMARELO
+"Unidade Industrial Delta",2026-12-31,"OEE",78.85,86.12,86.12,85,VERDE

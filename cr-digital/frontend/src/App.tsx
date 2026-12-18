@@ -2,7 +2,7 @@ import { Alert, Box, Button, Card, CardContent, Chip, CssBaseline, Stack, ThemeP
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BarChart3, BookOpen, CalendarClock, Factory, Flame, Lock, LogIn, LogOut, Moon, ShieldCheck, Sun, Video } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AuthModal } from './features/auth/AuthModal';
 import { DashboardSection } from './features/dashboard/DashboardSection';
 import { PiapsSection } from './features/piaps/PiapsSection';
@@ -18,11 +18,13 @@ const queryClient = new QueryClient({
   },
 });
 
-export function App() {
-  const { plantaId, setPlantaId, darkMode, toggleDarkMode, session, setSession } = useAppStore();
+function AppLayout() {
+  const { plantaId, setPlantaId, darkMode, toggleDarkMode, session, setSession, timerAtivo, pilarAtivo, resetTimer } = useAppStore();
   const [authOpen, setAuthOpen] = useState(false);
+  const [confirmarLogout, setConfirmarLogout] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
 
-  const theme = useMemo(() => createCrTheme(darkMode), [darkMode]);
   const abrirAuthModal = () => {
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
@@ -30,11 +32,24 @@ export function App() {
     setAuthOpen(true);
   };
 
+  const tentarSair = () => {
+    const emSalaOuTimer = location.pathname.startsWith('/reunioes/') || timerAtivo;
+    if (emSalaOuTimer) {
+      setConfirmarLogout(true);
+      return;
+    }
+    setSession(null);
+    navigate('/');
+  };
+
+  const confirmarSaidaSessao = () => {
+    resetTimer();
+    setConfirmarLogout(false);
+    setSession(null);
+    navigate('/');
+  };
+
   return (
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
-      <QueryClientProvider client={queryClient}>
-        <BrowserRouter>
           <div className={`app-shell ${darkMode ? 'dark-mode' : ''}`}>
             <a href="#main-content" className="skip-link">
               Pular para o conteúdo principal
@@ -44,13 +59,15 @@ export function App() {
             {session && (
               <aside className="sidebar" aria-label="Menu lateral">
                 <Stack spacing={3}>
-                  <div className="brand">
-                    <Factory size={26} aria-hidden="true" color={darkMode ? '#90caf9' : '#0f4c81'} />
-                    <div>
-                      <h1>CR Digital</h1>
-                      <span>Rotinas N1–N5</span>
+                  <Link to="/" className="brand-link" aria-label="Ir para a Home Dashboard">
+                    <div className="brand">
+                      <Factory size={26} aria-hidden="true" color={darkMode ? '#90caf9' : '#0f4c81'} />
+                      <div>
+                        <h1>CR Digital</h1>
+                        <span>Rotinas N1–N5</span>
+                      </div>
                     </div>
-                  </div>
+                  </Link>
 
                   <nav aria-label="Navegação principal" style={{ display: 'grid', gap: 6 }}>
                     <NavLink to="/" end style={{ textDecoration: 'none' }}>
@@ -98,32 +115,42 @@ export function App() {
             <div className="main-area">
               <header className="topbar">
                 {!session ? (
-                  <div className="brand">
-                    <Factory size={26} aria-hidden="true" color={darkMode ? '#90caf9' : '#0f4c81'} />
-                    <div>
-                      <h1>CR Digital</h1>
-                      <span>Gestão de Rotinas N1–N5</span>
+                  <Link to="/" className="brand-link" aria-label="Ir para a Home Dashboard">
+                    <div className="brand">
+                      <Factory size={26} aria-hidden="true" color={darkMode ? '#90caf9' : '#0f4c81'} />
+                      <div>
+                        <h1>CR Digital</h1>
+                        <span>Gestão de Rotinas N1–N5</span>
+                      </div>
                     </div>
-                  </div>
+                  </Link>
                 ) : (
-                  <div className="plant-switcher" role="region" aria-label="Planta industrial selecionada">
-                    <Factory size={22} aria-hidden="true" color={darkMode ? '#90caf9' : '#0f4c81'} />
-                    <div>
-                      <label htmlFor="planta-select" className="plant-switcher-label">
-                        Planta Atual
-                      </label>
-                      <select
-                        id="planta-select"
-                        aria-label="Selecionar planta industrial"
-                        value={plantaId}
-                        onChange={(e) => setPlantaId(Number(e.target.value))}
-                      >
-                        {Array.from({ length: session.nivelMaximo === 'N1' ? 1 : 12 }, (_, idx) => idx + 1).map((id) => (
-                          <option key={id} value={id}>
-                            Planta #{id} (PL-{String(id).padStart(2, '0')})
-                          </option>
-                        ))}
-                      </select>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+                    <div className="plant-switcher" role="region" aria-label="Planta industrial selecionada">
+                      <Factory size={22} aria-hidden="true" color={darkMode ? '#90caf9' : '#0f4c81'} />
+                      <div>
+                        <label htmlFor="planta-select" className="plant-switcher-label">
+                          Planta Atual
+                        </label>
+                        <select
+                          id="planta-select"
+                          aria-label="Selecionar planta industrial"
+                          value={plantaId}
+                          onChange={(e) => setPlantaId(Number(e.target.value))}
+                        >
+                          {Array.from({ length: session.nivelMaximo === 'N1' ? 1 : 12 }, (_, idx) => idx + 1).map((id) => (
+                            <option key={id} value={id}>
+                              Planta #{id} (PL-{String(id).padStart(2, '0')})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="user-context-strip" aria-label="Informações da sessão do usuário">
+                      <span className="pill">Perfil: {session.nivelMaximo}</span>
+                      <span className="pill">Tenant: {session.tenantId}</span>
+                      {timerAtivo && <span className="pill pill-top3">Pauta ativa: {pilarAtivo}</span>}
                     </div>
                   </div>
                 )}
@@ -144,7 +171,7 @@ export function App() {
                     <Button
                       variant="outlined"
                       color="success"
-                      onClick={() => setSession(null)}
+                      onClick={tentarSair}
                       aria-label={`Sair da conta ${session.usuarioNome}`}
                       startIcon={<LogOut size={16} aria-hidden="true" />}
                     >
@@ -249,10 +276,55 @@ export function App() {
                   </Routes>
                 )}
               </main>
+
+              <footer className="app-footer" role="contentinfo">
+                <span>
+                  <strong>CR Digital</strong> · Gestão Operacional N1–N5
+                </span>
+                <span>
+                  {session
+                    ? `Planta #${plantaId} (PL-${String(plantaId).padStart(2, '0')}) · ${session.usuarioNome} (${session.nivelMaximo})`
+                    : 'Acesso protegido · SSO & 2FA'}
+                </span>
+              </footer>
             </div>
 
             <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
+
+            {confirmarLogout && (
+              <div className="modal-backdrop" role="presentation">
+                <div className="modal" role="dialog" aria-modal="true" aria-labelledby="logout-confirm-title">
+                  <header className="modal-header">
+                    <h2 id="logout-confirm-title">Confirmar saída da sessão?</h2>
+                  </header>
+                  <p className="subtitle">
+                    Você está em uma sala de reunião ou com cronômetro ativo. Ao sair, a sessão atual será encerrada.
+                  </p>
+                  <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+                    <button type="button" className="btn btn-secondary" onClick={() => setConfirmarLogout(false)}>
+                      Continuar na sessão
+                    </button>
+                    <button type="button" className="btn btn-primary" onClick={confirmarSaidaSessao}>
+                      Sair mesmo assim
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
+  );
+}
+
+export function App() {
+  const darkMode = useAppStore((s) => s.darkMode);
+  const theme = useMemo(() => createCrTheme(darkMode), [darkMode]);
+
+  return (
+    <ThemeProvider theme={theme}>
+      <CssBaseline />
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <AppLayout />
         </BrowserRouter>
       </QueryClientProvider>
     </ThemeProvider>

@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
 test.describe('CR Digital — Jornada E2E Completa (Cadastro, 2FA E-mail, GitHub SSO, War Room e PIAPs)', () => {
-  test('explora todas as funcionalidades do sistema com gravação em vídeo', async ({ page }) => {
+  test('explora todas as funcionalidades do sistema com gravação em vídeo', async ({ page, browser }) => {
     const emailNovo = `gestor.${Date.now()}@planta.com`;
     await page.goto('/');
 
@@ -80,24 +80,39 @@ test.describe('CR Digital — Jornada E2E Completa (Cadastro, 2FA E-mail, GitHub
     await page.waitForTimeout(2000);
     await page.getByRole('button', { name: /Entrar na Sala #/i }).click();
 
-    // 7. Sala de Reunião (War Room estilo Teams): cronômetro + 4 abas + transcrição + encerrar
+    // 7. Sala de Reunião (War Room estilo Teams): cronômetro + múltiplos usuários + 4 abas + tradução EN/ES para diretores + encerrar
     await expect(page.getByRole('heading', { name: /Sala de Reunião #/i })).toBeVisible();
+    const salaUrl = page.url();
     await page.getByRole('button', { name: /Convidar \(Copiar Link\)/i }).click();
     await page.getByRole('button', { name: 'Iniciar cronômetro' }).click();
     await page.getByRole('button', { name: 'Pausar cronômetro' }).click();
 
+    // Segundo participante (Diretor via Google SSO) entra na mesma sala pelo link público
+    const diretorCtx = await browser.newContext();
+    const diretorPage = await diretorCtx.newPage();
+    await diretorPage.goto(salaUrl);
+    await diretorPage.getByRole('button', { name: /Entrar ou Criar Conta Agora/i }).click();
+    await diretorPage.getByRole('button', { name: 'Google', exact: true }).click();
+    await expect(diretorPage.getByRole('heading', { name: /Sala de Reunião #/i })).toBeVisible();
+    await diretorPage.getByRole('tab', { name: /Presença/i }).click();
+    await expect(diretorPage.getByRole('heading', { name: /Lista de Presença/i })).toBeVisible();
+    await diretorPage.waitForTimeout(1200);
+    await diretorCtx.close();
+
     await page.getByRole('tab', { name: /Presença/i }).click();
-    await page.waitForTimeout(2000);
+    await page.getByRole('button', { name: /Sim|Não/ }).first().click();
+    await page.waitForTimeout(1500);
     await page.getByRole('tab', { name: /KPIs, PIAPs/i }).click();
-    await page.waitForTimeout(2000);
+    await page.waitForTimeout(1500);
     await page.getByRole('tab', { name: /Ata & Transcrição/i }).click();
     await page.getByLabel(/Transcrição da pauta/i).fill('Linha 2 sem desvios de segurança e OEE em 88%.');
     await page.getByRole('button', { name: /Gerar Síntese e Traduzir/i }).click();
     await expect(page.getByText(/EN-US:/i)).toBeVisible();
-    await page.waitForTimeout(2500);
+    await expect(page.getByText(/ES-ES:/i)).toBeVisible();
+    await page.waitForTimeout(2000);
     await page.getByRole('button', { name: /Encerrar Reunião/i }).click();
     await expect(page.getByText(/Reunião encerrada com sucesso/i)).toBeVisible();
-    await page.waitForTimeout(2000);
+    await page.waitForTimeout(1500);
 
     // 8. PIAPS: métricas, busca, detalhes e relatórios
     await page.getByRole('link', { name: 'PIAPS' }).click();

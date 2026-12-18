@@ -9,6 +9,7 @@ export function TranscricaoSala() {
   const [gravando, setGravando] = useState(false);
   const [texto, setTexto] = useState('');
   const [traducaoEn, setTraducaoEn] = useState<string | null>(null);
+  const [traducaoEs, setTraducaoEs] = useState<string | null>(null);
   const [sintese, setSintese] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -56,6 +57,7 @@ export function TranscricaoSala() {
       const data = await res.json();
       setSintese(data.sinteseSugerida);
       setTraducaoEn(data.traducoes?.['en-US'] ?? null);
+      setTraducaoEs(data.traducoes?.['es-ES'] ?? null);
       setStatusMsg('Transcrição salva e traduzida com sucesso.');
     } else {
       setStatusMsg('Erro ao enviar transcrição.');
@@ -120,6 +122,7 @@ export function TranscricaoSala() {
         <div style={{ marginTop: 12 }}>
           <p><strong>Síntese sugerida:</strong> {sintese}</p>
           {traducaoEn && <p><strong>EN-US:</strong> {traducaoEn}</p>}
+          {traducaoEs && <p><strong>ES-ES:</strong> {traducaoEs}</p>}
         </div>
       )}
     </section>
