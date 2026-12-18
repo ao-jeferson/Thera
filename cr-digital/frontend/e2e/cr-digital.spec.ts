@@ -31,13 +31,17 @@ test.describe('CR Digital — Fluxos Multi-Tela E2E e Acessibilidade WCAG', () =
     await expect(page.getByRole('heading', { name: /Anomalias Operacionais/i })).toBeVisible();
     await expect(page.getByLabel('Buscar PIAPs por texto')).toBeVisible();
 
-    // 5. Login SSO no modal (com aba Criar Conta)
+    // 5. Página Como Usar (/guia)
+    await page.getByRole('link', { name: /Como Usar/i }).click();
+    await expect(page.getByRole('heading', { name: /Como Usar o CR Digital/i })).toBeVisible();
+
+    // 6. Login SSO no modal (Material UI)
     await page.getByRole('button', { name: /Entrar \/ Criar Conta/i }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.getByRole('button', { name: /Entrar \/ Criar com SAML Corporativo/i }).click();
     await expect(page.getByRole('button', { name: /Sair da conta Usuário SAML/i })).toBeVisible();
 
-    // 6. Auditoria WCAG 2.1 A/AA
+    // 7. Auditoria WCAG 2.1 A/AA
     const accessibilityResults = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa'])
       .analyze();
