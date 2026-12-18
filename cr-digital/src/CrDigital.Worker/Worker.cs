@@ -1,5 +1,7 @@
+using System.Text;
 using Dapper;
 using Npgsql;
+using RabbitMQ.Client;
 
 namespace CrDigital.Worker;
 
@@ -7,6 +9,10 @@ public sealed class OutboxProcessorWorker(ILogger<OutboxProcessorWorker> logger,
 {
     private readonly string _connStr = configuration.GetConnectionString("Postgres")
         ?? $"Host={Environment.GetEnvironmentVariable("CR_DB_HOST") ?? "localhost"};Port={Environment.GetEnvironmentVariable("CR_DB_PORT") ?? "55434"};Database={Environment.GetEnvironmentVariable("CR_DB_NAME") ?? "cr_digital"};Username={Environment.GetEnvironmentVariable("CR_DB_USER") ?? "cr_dev"};Password={Environment.GetEnvironmentVariable("CR_DB_PASSWORD") ?? "cr_dev_password"};Pooling=true;";
+
+    private readonly string _rabbitHost = Environment.GetEnvironmentVariable("RABBITMQ_HOST") ?? "localhost";
+    private readonly string _rabbitUser = Environment.GetEnvironmentVariable("RABBITMQ_USER") ?? "cr_mq";
+    private readonly string _rabbitPass = Environment.GetEnvironmentVariable("RABBITMQ_PASSWORD") ?? "cr_mq_password";
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -28,12 +34,17 @@ public sealed class OutboxProcessorWorker(ILogger<OutboxProcessorWorker> logger,
                     FOR UPDATE SKIP LOCKED;
                     """, transaction: tx, cancellationToken: stoppingToken))).AsList();
 
-                foreach (var msg in messages)
+                if (messages.Count > 0)
                 {
-                    logger.LogInformation("Outbox processado: {Type} ({Id}) -> {Payload}", msg.type, msg.id, msg.payload);
-                    await conn.ExecuteAsync(new CommandDefinition(
-                        "UPDATE outbox_message SET processed_at = NOW() WHERE id = @Id;",
-                        new { msg.id }, tx, cancellationToken: stoppingToken));
+                    await PublicarNoRabbitMqSeDisponivelAsync(messages, stoppingToken);
+
+                    foreach (var msg in messages)
+                    {
+                        logger.LogInformation("Outbox processado: {Type} ({Id})", msg.type, msg.id);
+                        await conn.ExecuteAsync(new CommandDefinition(
+                            "UPDATE outbox_message SET processed_at = NOW() WHERE id = @Id;",
+                            new { msg.id }, tx, cancellationToken: stoppingToken));
+                    }
                 }
 
                 await tx.CommitAsync(stoppingToken);
@@ -44,6 +55,32 @@ public sealed class OutboxProcessorWorker(ILogger<OutboxProcessorWorker> logger,
             }
 
             await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+        }
+    }
+
+    private async Task PublicarNoRabbitMqSeDisponivelAsync(List<OutboxRow> messages, CancellationToken ct)
+    {
+        try
+        {
+            var factory = new ConnectionFactory
+            {
+                HostName = _rabbitHost,
+                UserName = _rabbitUser,
+                Password = _rabbitPass
+            };
+            await using var mqConn = await factory.CreateConnectionAsync(ct);
+            await using var channel = await mqConn.CreateChannelAsync(cancellationToken: ct);
+            await channel.ExchangeDeclareAsync("cr.digital.events", ExchangeType.Topic, durable: true, cancellationToken: ct);
+
+            foreach (var msg in messages)
+            {
+                var body = Encoding.UTF8.GetBytes(msg.payload);
+                await channel.BasicPublishAsync("cr.digital.events", msg.type, body: body, cancellationToken: ct);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "RabbitMQ indisponível em {Host}; eventos mantidos apenas em log local.", _rabbitHost);
         }
     }
 

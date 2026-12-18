@@ -1,6 +1,9 @@
-import { CheckSquare, FileText, Mail, Users, X } from 'lucide-react';
-import { useState } from 'react';
+import { HubConnectionBuilder, HubConnectionState } from '@microsoft/signalr';
+import { CheckSquare, FileText, Mail, Radio, Users, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReuniaoItem } from '../../api/client';
+
+const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:5001';
 
 interface Props {
   reuniao: ReuniaoItem | null;
@@ -18,6 +21,36 @@ export function SalaReuniaoModal({ reuniao, onClose }: Props) {
   const [ataTexto, setAtaTexto] = useState(
     reuniao ? `Ata da reunião #${reuniao.id} (${reuniao.nivel}) — Pauta revisada com foco em segurança, OEE e tratativa de desvios.` : ''
   );
+  const [signalrStatus, setSignalrStatus] = useState<'conectado' | 'offline'>('offline');
+  const connRef = useRef<ReturnType<HubConnectionBuilder['build']> | null>(null);
+
+  useEffect(() => {
+    if (!reuniao) return;
+    const connection = new HubConnectionBuilder()
+      .withUrl(`${API_BASE}/hubs/reuniao`)
+      .withAutomaticReconnect()
+      .build();
+
+    connection.on('PilarAtualizado', (ev: { pilarId: number; timerSegundos: number }) => {
+      setAtaTexto((prev) => `${prev}\n[Ao vivo] Pilar #${ev.pilarId} atualizado (${ev.timerSegundos}s).`);
+    });
+
+    connection
+      .start()
+      .then(async () => {
+        setSignalrStatus('conectado');
+        await connection.invoke('EntrarSalaReuniao', reuniao.id);
+      })
+      .catch(() => setSignalrStatus('offline'));
+
+    connRef.current = connection;
+    return () => {
+      if (connection.state === HubConnectionState.Connected) {
+        connection.invoke('SairSalaReuniao', reuniao.id).catch(() => {});
+      }
+      connection.stop().catch(() => {});
+    };
+  }, [reuniao]);
 
   if (!reuniao) return null;
 
@@ -41,9 +74,14 @@ export function SalaReuniaoModal({ reuniao, onClose }: Props) {
     <div className="modal-backdrop" role="presentation">
       <div className="modal" style={{ maxWidth: 680 }} role="dialog" aria-modal="true" aria-labelledby="sala-modal-title">
         <header className="modal-header">
-          <h2 id="sala-modal-title">
-            Sala de Reunião #{reuniao.id} · {reuniao.nivel} ({reuniao.data_reuniao})
-          </h2>
+          <div>
+            <h2 id="sala-modal-title">
+              Sala de Reunião #{reuniao.id} · {reuniao.nivel} ({reuniao.data_reuniao})
+            </h2>
+            <span className="pill" style={{ marginTop: 4 }}>
+              <Radio size={13} aria-hidden="true" /> SignalR: {signalrStatus === 'conectado' ? 'Sincronizado ao vivo' : 'Modo local'}
+            </span>
+          </div>
           <button type="button" className="btn btn-secondary" onClick={onClose} aria-label="Fechar sala de reunião">
             <X size={18} aria-hidden="true" />
           </button>
