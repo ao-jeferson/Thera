@@ -1,0 +1,134 @@
+const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:5001';
+
+export interface KpiDetalhe {
+  indicador_id: number;
+  nome: string;
+  unidade: string;
+  real: number;
+  acumulado: number;
+  override_valor: number | null;
+  valor_efetivo: number;
+  meta: number;
+  origem: string;
+  semaforo: 'VERDE' | 'AMARELO' | 'VERMELHO';
+}
+
+export interface DashboardSnapshot {
+  id: number;
+  planta_id: number;
+  periodo: string;
+  delay: number;
+  speed_loss: number;
+  waste: number;
+  oee: number;
+  tendencia: string;
+  kpis: KpiDetalhe[];
+}
+
+export interface DashboardResponse {
+  planta: { id: number; nome: string; codigo: string };
+  tempo_ms: number;
+  consultas_sql: number;
+  snapshots: DashboardSnapshot[];
+}
+
+export interface ReuniaoItem {
+  id: number;
+  planta_id: number;
+  planta_nome: string;
+  nivel: string;
+  data_reuniao: string;
+  dia_semana: string;
+  status: string;
+  campo_timer_segundos: number;
+  total_participantes: number;
+  total_presentes: number;
+  total_piaps: number;
+  total_planos_abertos: number;
+}
+
+export interface PagedResponse<T> {
+  total: number;
+  total_registros: number;
+  page: number;
+  page_size: number;
+  has_more: boolean;
+  tempo_ms: number;
+  consultas_sql: number;
+  itens: T[];
+}
+
+export interface PiapItem {
+  id: number;
+  planta_id: number;
+  reuniao_id: number;
+  problema: string | null;
+  impacto: string | null;
+  acao_imediata: string | null;
+  top3: boolean;
+  go_and_see: boolean;
+  suporte_solicitado: boolean;
+  status: string | null;
+  criado_em: string;
+  criado_por: { nome: string; cargo: string | null } | null;
+}
+
+async function fetchJson<T>(path: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: { 'Content-Type': 'application/json', ...(options?.headers ?? {}) },
+    ...options,
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.erro ?? `Erro HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+export const api = {
+  getDashboard: (plantaId: number) => fetchJson<DashboardResponse>(`/api/dashboard/${plantaId}`),
+  getReunioes: (plantaId: number, nivel: string, page: number, pageSize = 8) => {
+    const params = new URLSearchParams({
+      plantaId: String(plantaId),
+      page: String(page),
+      pageSize: String(pageSize),
+    });
+    if (nivel) params.set('nivel', nivel);
+    return fetchJson<PagedResponse<ReuniaoItem>>(`/api/reunioes?${params}`);
+  },
+  getPiaps: (page: number, top3?: boolean, pageSize = 8) => {
+    const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    if (top3 !== undefined) params.set('top3', String(top3));
+    return fetchJson<PagedResponse<PiapItem>>(`/api/piaps?${params}`);
+  },
+  login: (email: string, password: string, totpCode?: string) =>
+    fetchJson<{
+      requiresTwoFactor: boolean;
+      accessToken: string | null;
+      refreshToken: string | null;
+      usuarioNome: string | null;
+      nivelMaximo: string | null;
+      tenantId: string;
+    }>('/api/v1/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password, totpCode }),
+    }),
+  ssoDemo: (provider: 'GOOGLE' | 'GITHUB' | 'SAML', email: string, nome: string) =>
+    fetchJson<{
+      accessToken: string;
+      refreshToken: string;
+      usuarioNome: string;
+      nivelMaximo: string;
+      tenantId: string;
+    }>('/api/v1/auth/sso/callback', {
+      method: 'POST',
+      body: JSON.stringify({
+        provider,
+        externalSubject: `${provider.toLowerCase()}-${email}`,
+        email,
+        nome,
+        nivelMaximo: 'N3',
+        plantaId: 1,
+      }),
+    }),
+};

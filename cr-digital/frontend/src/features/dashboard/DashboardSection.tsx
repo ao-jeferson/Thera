@@ -1,0 +1,234 @@
+import { useQuery } from '@tanstack/react-query';
+import { Activity, AlertOctagon, Download, SlidersHorizontal, TrendingDown, TrendingUp } from 'lucide-react';
+import { useState } from 'react';
+import { api, type KpiDetalhe } from '../../api/client';
+import { SemaforoBadge } from '../../components/ui/SemaforoBadge';
+import { useAppStore } from '../../store/useAppStore';
+
+export function DashboardSection() {
+  const { plantaId, session } = useAppStore();
+  const [kpiOverride, setKpiOverride] = useState<KpiDetalhe | null>(null);
+  const [novoValor, setNovoValor] = useState('');
+  const [justificativa, setJustificativa] = useState('');
+  const [avisoOverride, setAvisoOverride] = useState<string | null>(null);
+
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: ['dashboard', plantaId],
+    queryFn: () => api.getDashboard(plantaId),
+  });
+
+  const { data: piapsTop3 } = useQuery({
+    queryKey: ['piaps-mapa', plantaId],
+    queryFn: () => api.getPiaps(1, true, 4),
+  });
+
+  const exportarRelatorioCsv = () => {
+    if (!data?.snapshots[0]) return;
+    const snap = data.snapshots[0];
+    const linhas = [
+      'Planta,Periodo,Indicador,Real,Override,ValorEfetivo,Meta,Semaforo',
+      ...snap.kpis.map(
+        (k) =>
+          `"${data.planta.nome}",${snap.periodo},"${k.nome}",${k.real},${k.override_valor ?? ''},${k.valor_efetivo},${k.meta},${k.semaforo}`
+      ),
+    ];
+    const blob = new Blob([linhas.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `relatorio-kpis-${data.planta.codigo}-${snap.periodo}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (isLoading) {
+    return (
+      <section aria-label="Indicadores da Planta" className="panel">
+        <h2>Painel de Indicadores (KPIs)</h2>
+        <div className="kpi-grid" aria-busy="true" aria-label="Carregando indicadores">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="kpi-card skeleton" />
+          ))}
+        </div>
+      </section>
+    );
+  }
+
+  if (isError) {
+    return (
+      <section aria-label="Indicadores da Planta" className="panel">
+        <div role="alert" className="alert-error">
+          Erro ao carregar indicadores: {(error as Error).message}
+        </div>
+      </section>
+    );
+  }
+
+  const ultimo = data?.snapshots[0];
+  const kpisEmAtencao = ultimo?.kpis.filter((k) => k.semaforo !== 'VERDE') ?? [];
+
+  return (
+    <section aria-labelledby="kpi-heading" className="panel">
+      <div className="panel-header">
+        <div>
+          <h2 id="kpi-heading">
+            Painel Executivo — {data?.planta.nome} ({data?.planta.codigo})
+          </h2>
+          <p className="subtitle">
+            Período: <strong>{ultimo?.periodo ?? '-'}</strong> · Consulta em{' '}
+            <strong>{data?.tempo_ms} ms</strong> ({data?.consultas_sql} SQL)
+          </p>
+        </div>
+
+        <div className="timer-actions">
+          <div className="trend-pill" aria-label={`Tendência OEE: ${ultimo?.tendencia}`}>
+            {ultimo?.tendencia === 'MELHORA' ? (
+              <TrendingUp size={16} aria-hidden="true" />
+            ) : ultimo?.tendencia === 'QUEDA' ? (
+              <TrendingDown size={16} aria-hidden="true" />
+            ) : (
+              <Activity size={16} aria-hidden="true" />
+            )}
+            <span>Tendência: {ultimo?.tendencia ?? 'ESTAVEL'}</span>
+          </div>
+
+          <button type="button" className="btn btn-secondary" onClick={exportarRelatorioCsv}>
+            <Download size={16} aria-hidden="true" />
+            <span>Exportar Relatório CSV</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Cards dos 4 KPIs */}
+      <div className="kpi-grid">
+        {ultimo?.kpis.map((kpi) => {
+          const pct = kpi.meta > 0 ? Math.min(100, Math.round((kpi.valor_efetivo / kpi.meta) * 100)) : 0;
+          return (
+            <article key={kpi.indicador_id} className="kpi-card">
+              <header className="kpi-card-header">
+                <h3>{kpi.nome}</h3>
+                <SemaforoBadge semaforo={kpi.semaforo} />
+              </header>
+              <div className="kpi-value">
+                {kpi.valor_efetivo.toFixed(2)}
+                <span className="kpi-unit">{kpi.unidade}</span>
+              </div>
+              <div className="progress-track" aria-hidden="true">
+                <div className="progress-fill" style={{ width: `${pct}%` }} />
+              </div>
+              <footer className="kpi-meta" style={{ marginTop: 8 }}>
+                <span>Meta: {kpi.meta.toFixed(1)}{kpi.unidade}</span>
+                <span>Acum: {kpi.acumulado.toFixed(1)}{kpi.unidade}</span>
+              </footer>
+              <div style={{ marginTop: 10 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ width: '100%', justifyContent: 'center' }}
+                  onClick={() => {
+                    setKpiOverride(kpi);
+                    setNovoValor(String(kpi.valor_efetivo));
+                    setJustificativa('');
+                    setAvisoOverride(null);
+                  }}
+                >
+                  <SlidersHorizontal size={14} aria-hidden="true" />
+                  <span>Override ({kpi.origem})</span>
+                </button>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      {/* Mapa de Atenção (Heatmap de Prioridades) */}
+      <div className="attention-map" role="region" aria-label="Mapa de Atenção Operacional">
+        <div className="attention-header">
+          <AlertOctagon size={18} aria-hidden="true" />
+          <h3>Mapa de Atenção — Onde Agir Agora</h3>
+        </div>
+        <div className="attention-grid">
+          <div className="attention-box">
+            <strong>KPIs fora da meta ({kpisEmAtencao.length})</strong>
+            {kpisEmAtencao.length === 0 ? (
+              <p className="subtitle">Todos os 4 indicadores estão dentro da meta.</p>
+            ) : (
+              <ul>
+                {kpisEmAtencao.map((k) => (
+                  <li key={k.indicador_id}>
+                    <strong>{k.nome}:</strong> {k.valor_efetivo.toFixed(2)}{k.unidade} (Meta {k.meta}{k.unidade}) — {k.semaforo}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="attention-box">
+            <strong>Anomalias Top 3 Recentes ({piapsTop3?.itens.length ?? 0})</strong>
+            <ul>
+              {piapsTop3?.itens.slice(0, 3).map((p) => (
+                <li key={p.id}>
+                  <strong>#{p.id}:</strong> {p.problema} ({p.status})
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      {/* Modal de Override de Contingência */}
+      {kpiOverride && (
+        <div className="modal-backdrop" role="presentation">
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="override-title">
+            <header className="modal-header">
+              <h2 id="override-title">Override — {kpiOverride.nome}</h2>
+              <button type="button" className="btn btn-secondary" onClick={() => setKpiOverride(null)}>
+                Fechar
+              </button>
+            </header>
+            <p className="subtitle">
+              Valor original de telemetria: <strong>{kpiOverride.real.toFixed(2)}{kpiOverride.unidade}</strong> (preservado para auditoria).
+            </p>
+            <div className="field">
+              <label htmlFor="override-val">Novo valor efetivo</label>
+              <input
+                id="override-val"
+                type="number"
+                step="0.01"
+                value={novoValor}
+                onChange={(e) => setNovoValor(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="override-just">Justificativa formal (mín. 5 caracteres)</label>
+              <input
+                id="override-just"
+                type="text"
+                value={justificativa}
+                onChange={(e) => setJustificativa(e.target.value)}
+                placeholder="Ex.: Falha de sensor confirmada pela manutenção"
+              />
+            </div>
+            {avisoOverride && <p role="status" className="subtitle">{avisoOverride}</p>}
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                if (!session) {
+                  setAvisoOverride('Faça login com perfil N3+ para registrar override.');
+                  return;
+                }
+                if (justificativa.trim().length < 5) {
+                  setAvisoOverride('Informe uma justificativa válida.');
+                  return;
+                }
+                setAvisoOverride(`Override preparado para ${kpiOverride.nome} (${novoValor}) — requer nível N3+.`);
+              }}
+            >
+              Confirmar Override Auditado
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
