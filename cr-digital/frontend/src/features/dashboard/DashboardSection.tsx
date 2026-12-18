@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Activity, AlertOctagon, Download, SlidersHorizontal, TrendingDown, TrendingUp } from 'lucide-react';
 import { useState } from 'react';
+import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api, type KpiDetalhe } from '../../api/client';
 import { SemaforoBadge } from '../../components/ui/SemaforoBadge';
 import { useAppStore } from '../../store/useAppStore';
@@ -66,6 +67,13 @@ export function DashboardSection() {
 
   const ultimo = data?.snapshots[0];
   const kpisEmAtencao = ultimo?.kpis.filter((k) => k.semaforo !== 'VERDE') ?? [];
+  const serieGrafico = [...(data?.snapshots ?? [])].reverse().map((s) => ({
+    periodo: s.periodo.slice(5),
+    OEE: Number(s.oee.toFixed(1)),
+    Delay: Number(s.delay.toFixed(1)),
+    SpeedLoss: Number(s.speed_loss.toFixed(1)),
+    Waste: Number(s.waste.toFixed(1)),
+  }));
 
   return (
     <section aria-labelledby="kpi-heading" className="panel">
@@ -140,6 +148,31 @@ export function DashboardSection() {
           );
         })}
       </div>
+
+      {/* Gráfico Histórico dos Últimos 10 Períodos */}
+      {serieGrafico.length > 0 && (
+        <div className="attention-map" role="region" aria-label="Tendência histórica dos indicadores">
+          <div className="attention-header">
+            <TrendingUp size={18} aria-hidden="true" />
+            <h3>Tendência Histórica (Últimos {serieGrafico.length} Períodos)</h3>
+          </div>
+          <div style={{ width: '100%', height: 240 }}>
+            <ResponsiveContainer>
+              <LineChart data={serieGrafico}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="periodo" />
+                <YAxis />
+                <Tooltip />
+                <Legend />
+                <Line type="monotone" dataKey="OEE" stroke="#16a34a" strokeWidth={2} />
+                <Line type="monotone" dataKey="Delay" stroke="#dc2626" strokeWidth={2} />
+                <Line type="monotone" dataKey="SpeedLoss" stroke="#d97706" strokeWidth={2} />
+                <Line type="monotone" dataKey="Waste" stroke="#2563eb" strokeWidth={2} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
 
       {/* Mapa de Atenção (Heatmap de Prioridades) */}
       <div className="attention-map" role="region" aria-label="Mapa de Atenção Operacional">

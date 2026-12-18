@@ -1,15 +1,27 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Eye, Flame, LifeBuoy } from 'lucide-react';
+import { Eye, Flame, LifeBuoy, Search } from 'lucide-react';
 import { api } from '../../api/client';
 
 export function PiapsSection() {
   const [apenasTop3, setApenasTop3] = useState<boolean | undefined>(undefined);
+  const [busca, setBusca] = useState('');
   const [page, setPage] = useState(1);
 
   const { data, isLoading } = useQuery({
     queryKey: ['piaps', page, apenasTop3],
-    queryFn: () => api.getPiaps(page, apenasTop3, 6),
+    queryFn: () => api.getPiaps(page, apenasTop3, 12),
+  });
+
+  const termo = busca.trim().toLowerCase();
+  const itensFiltrados = (data?.itens ?? []).filter((piap) => {
+    if (!termo) return true;
+    return (
+      (piap.problema ?? '').toLowerCase().includes(termo) ||
+      (piap.impacto ?? '').toLowerCase().includes(termo) ||
+      (piap.acao_imediata ?? '').toLowerCase().includes(termo) ||
+      (piap.criado_por?.nome ?? '').toLowerCase().includes(termo)
+    );
   });
 
   return (
@@ -21,25 +33,45 @@ export function PiapsSection() {
             {data ? `${data.total_registros.toLocaleString('pt-BR')} apontamentos · ${data.tempo_ms} ms (${data.consultas_sql} SQL)` : 'Carregando...'}
           </p>
         </div>
-        <button
-          type="button"
-          className={`btn ${apenasTop3 ? 'btn-primary' : 'btn-secondary'}`}
-          aria-pressed={apenasTop3 === true}
-          onClick={() => {
-            setPage(1);
-            setApenasTop3((prev) => (prev ? undefined : true));
-          }}
-        >
-          <Flame size={16} aria-hidden="true" />
-          <span>Somente Top 3</span>
-        </button>
+
+        <div className="toolbar" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+            <Search size={15} aria-hidden="true" style={{ position: 'absolute', left: 10, pointerEvents: 'none' }} />
+            <label htmlFor="busca-piap" className="sr-only">
+              Buscar PIAPs por texto
+            </label>
+            <input
+              id="busca-piap"
+              type="search"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder="Buscar problema, impacto ou autor..."
+              style={{ paddingLeft: 32, minWidth: 250 }}
+            />
+          </div>
+
+          <button
+            type="button"
+            className={`btn ${apenasTop3 ? 'btn-primary' : 'btn-secondary'}`}
+            aria-pressed={apenasTop3 === true}
+            onClick={() => {
+              setPage(1);
+              setApenasTop3((prev) => (prev ? undefined : true));
+            }}
+          >
+            <Flame size={16} aria-hidden="true" />
+            <span>Somente Top 3</span>
+          </button>
+        </div>
       </div>
 
       <div className="piap-list">
         {isLoading ? (
           <p>Carregando apontamentos...</p>
+        ) : itensFiltrados.length === 0 ? (
+          <p className="subtitle">Nenhum PIAP encontrado para o filtro informado.</p>
         ) : (
-          data?.itens.map((piap) => (
+          itensFiltrados.map((piap) => (
             <article key={piap.id} className="piap-card">
               <div className="piap-card-top">
                 <strong>#{piap.id} · {piap.criado_por?.nome ?? 'Operação'}</strong>

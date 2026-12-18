@@ -7,6 +7,8 @@ using CrDigital.Domain.ValueObjects;
 using CrDigital.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
+using OpenTelemetry.Metrics;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,7 +16,32 @@ builder.Services.AddControllers();
 builder.Services.AddSignalR();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
-builder.Services.AddOpenApi();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(c =>
+{
+    c.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "CR Digital API",
+        Version = "v1",
+        Description = "API de Rotinas Industriais (N1–N5), KPIs, PIAPs, Escalonamentos, SSO/2FA e Transcrição."
+    });
+
+    c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Description = "Informe o JWT no formato: Bearer {seu_token}",
+        Name = "Authorization",
+        In = ParameterLocation.Header,
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT"
+    });
+});
+
+builder.Services.AddOpenTelemetry()
+    .WithMetrics(metrics => metrics
+        .AddAspNetCoreInstrumentation()
+        .AddPrometheusExporter());
+
 builder.Services.AddInfrastructure(builder.Configuration);
 
 builder.Services.AddRateLimiter(options =>
@@ -73,10 +100,12 @@ app.UseExceptionHandler();
 app.UseCors("FrontendPolicy");
 app.UseRateLimiter();
 
-if (app.Environment.IsDevelopment())
+app.UseSwagger();
+app.UseSwaggerUI(c =>
 {
-    app.MapOpenApi();
-}
+    c.SwaggerEndpoint("/swagger/v1/swagger.json", "CR Digital API v1");
+    c.RoutePrefix = "swagger";
+});
 
 app.UseAuthentication();
 app.UseMiddleware<TenantResolutionMiddleware>();
@@ -85,6 +114,7 @@ app.UseAuthorization();
 
 app.MapControllers();
 app.MapHub<ReuniaoHub>("/hubs/reuniao");
+app.MapPrometheusScrapingEndpoint("/metrics");
 
 app.Run();
 
