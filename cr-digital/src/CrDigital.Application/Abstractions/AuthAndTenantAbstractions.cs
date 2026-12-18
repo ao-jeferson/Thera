@@ -41,12 +41,18 @@ public sealed record AuthTokenResponse(
     Guid TenantId);
 
 public sealed record SendEmailOtpRequest(string Email);
+public sealed record GoogleOAuthRequest(string IdToken, int? PlantaId = 1);
+public sealed record GitHubOAuthRequest(string Code, string? RedirectUri = null, int? PlantaId = 1);
+public sealed record SsoProvidersConfigResponse(bool GoogleConfigured, bool GitHubConfigured, bool SamlConfigured);
 
 public interface IAuthService
 {
     Task<AuthTokenResponse> RegisterAsync(Guid tenantId, RegisterRequest request, CancellationToken ct);
     Task<AuthTokenResponse> LoginAsync(Guid tenantId, LoginRequest request, CancellationToken ct);
     Task<AuthTokenResponse> ProcessSsoCallbackAsync(Guid tenantId, SsoCallbackRequest request, CancellationToken ct);
+    Task<AuthTokenResponse> LoginWithGoogleAsync(Guid tenantId, GoogleOAuthRequest request, CancellationToken ct);
+    Task<AuthTokenResponse> LoginWithGitHubAsync(Guid tenantId, GitHubOAuthRequest request, CancellationToken ct);
+    SsoProvidersConfigResponse GetSsoProvidersConfig();
     Task<(string SecretBase32, string OtpAuthUri)> SetupTwoFactorAsync(Guid usuarioId, CancellationToken ct);
     Task<bool> EnableAndVerifyTwoFactorAsync(Guid usuarioId, string code, CancellationToken ct);
     Task<string> SendEmailOtpAsync(Guid tenantId, string email, CancellationToken ct);

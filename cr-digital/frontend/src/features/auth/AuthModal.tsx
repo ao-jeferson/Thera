@@ -1,8 +1,24 @@
-import { Alert, Box, Button, Dialog, DialogContent, DialogTitle, Divider, IconButton, Stack, Tab, Tabs, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, Stack, Tab, Tabs, TextField, Typography } from '@mui/material';
 import { KeyRound, Mail, ShieldCheck, UserPlus, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
 import { useAppStore } from '../../store/useAppStore';
+
+const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '').trim();
+const GITHUB_CLIENT_ID = (import.meta.env.VITE_GITHUB_CLIENT_ID ?? '').trim();
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: {
+          initialize: (opts: { client_id: string; callback: (r: { credential?: string }) => void }) => void;
+          prompt: () => void;
+        };
+      };
+    };
+  }
+}
 
 interface Props {
   open: boolean;
@@ -22,6 +38,31 @@ export function AuthModal({ open, onClose }: Props) {
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [loadingProvider, setLoadingProvider] = useState<string | null>(null);
+  const [providerNaoConfigurado, setProviderNaoConfigurado] = useState<'GOOGLE' | 'GITHUB' | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    const provider = params.get('provider');
+    if (provider === 'github' && code) {
+      window.history.replaceState({}, '', window.location.pathname);
+      setLoadingProvider('GITHUB');
+      api
+        .ssoGitHub(code, `${window.location.origin}/?provider=github`)
+        .then((res) => {
+          setSession({
+            accessToken: res.accessToken,
+            refreshToken: res.refreshToken,
+            usuarioNome: res.usuarioNome,
+            nivelMaximo: res.nivelMaximo,
+            tenantId: res.tenantId,
+          });
+          onClose();
+        })
+        .catch((err) => setErro(`Falha ao autenticar com GitHub: ${(err as Error).message}`))
+        .finally(() => setLoadingProvider(null));
+    }
+  }, [onClose, setSession]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,9 +139,75 @@ export function AuthModal({ open, onClose }: Props) {
     }
   };
 
+  const carregarGoogleGis = () =>
+    new Promise<void>((resolve, reject) => {
+      if (window.google?.accounts?.id) {
+        resolve();
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.onload = () => resolve();
+      script.onerror = () => reject(new Error('Falha ao carregar Google Identity Services.'));
+      document.head.appendChild(script);
+    });
+
   const handleSso = async (provider: 'GOOGLE' | 'GITHUB' | 'SAML') => {
     setErro(null);
     setInfoMsg(null);
+
+    if (provider === 'GOOGLE') {
+      if (!GOOGLE_CLIENT_ID) {
+        setProviderNaoConfigurado('GOOGLE');
+        return;
+      }
+      setLoadingProvider('GOOGLE');
+      try {
+        await carregarGoogleGis();
+        window.google?.accounts?.id?.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: async (resp) => {
+            if (!resp.credential) {
+              setErro('Google não retornou credencial válida.');
+              setLoadingProvider(null);
+              return;
+            }
+            try {
+              const res = await api.ssoGoogle(resp.credential);
+              setSession({
+                accessToken: res.accessToken,
+                refreshToken: res.refreshToken,
+                usuarioNome: res.usuarioNome,
+                nivelMaximo: res.nivelMaximo,
+                tenantId: res.tenantId,
+              });
+              onClose();
+            } catch (err) {
+              setErro(`Falha ao autenticar com Google: ${(err as Error).message}`);
+            } finally {
+              setLoadingProvider(null);
+            }
+          },
+        });
+        window.google?.accounts?.id?.prompt();
+      } catch (err) {
+        setErro((err as Error).message);
+        setLoadingProvider(null);
+      }
+      return;
+    }
+
+    if (provider === 'GITHUB') {
+      if (!GITHUB_CLIENT_ID) {
+        setProviderNaoConfigurado('GITHUB');
+        return;
+      }
+      const redirectUri = encodeURIComponent(`${window.location.origin}/?provider=github`);
+      window.location.href = `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(GITHUB_CLIENT_ID)}&scope=read:user%20user:email&redirect_uri=${redirectUri}`;
+      return;
+    }
+
     setLoadingProvider(provider);
     try {
       const emailSso = email.trim() || `usuario.${provider.toLowerCase()}@planta.com`;
@@ -122,6 +229,7 @@ export function AuthModal({ open, onClose }: Props) {
   };
 
   return (
+    <>
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="auth-modal-title">
       <DialogTitle id="auth-modal-title" sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span>Acesso CR Digital (SSO / 2FA)</span>
@@ -324,5 +432,33 @@ export function AuthModal({ open, onClose }: Props) {
         </Stack>
       </DialogContent>
     </Dialog>
+
+    <Dialog
+      open={providerNaoConfigurado !== null}
+      onClose={() => setProviderNaoConfigurado(null)}
+      maxWidth="xs"
+      fullWidth
+      aria-labelledby="sso-unconfigured-title"
+    >
+      <DialogTitle id="sso-unconfigured-title">
+        {providerNaoConfigurado === 'GOOGLE' ? 'Google SSO não configurado' : 'GitHub SSO não configurado'}
+      </DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" color="text.secondary">
+          {providerNaoConfigurado === 'GOOGLE'
+            ? 'Para entrar ou criar conta com uma conta Google real, configure VITE_GOOGLE_CLIENT_ID (frontend) e GOOGLE_CLIENT_ID (backend) no arquivo .env.'
+            : 'Para entrar ou criar conta com GitHub OAuth real, configure VITE_GITHUB_CLIENT_ID (frontend) e GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET (backend) no arquivo .env.'}
+        </Typography>
+        <Alert severity="info" sx={{ mt: 2 }}>
+          Você pode continuar normalmente usando o <strong>Acesso Local (com 2FA)</strong> ou o provedor <strong>SAML</strong>.
+        </Alert>
+      </DialogContent>
+      <DialogActions>
+        <Button variant="contained" onClick={() => setProviderNaoConfigurado(null)}>
+          Entendi
+        </Button>
+      </DialogActions>
+    </Dialog>
+  </>
   );
 }

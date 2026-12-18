@@ -23,10 +23,25 @@ public sealed class AuthController(IAuthService authService, ITenantContext tena
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
         => Ok(await authService.LoginAsync(tenantContext.TenantId, request, ct));
 
+    [HttpGet("sso/providers")]
+    [AllowAnonymous]
+    public IActionResult GetSsoProviders()
+        => Ok(authService.GetSsoProvidersConfig());
+
     [HttpPost("sso/callback")]
     [AllowAnonymous]
     public async Task<IActionResult> SsoCallback([FromBody] SsoCallbackRequest request, CancellationToken ct)
         => Ok(await authService.ProcessSsoCallbackAsync(tenantContext.TenantId, request, ct));
+
+    [HttpPost("sso/google")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GoogleOAuth([FromBody] GoogleOAuthRequest request, CancellationToken ct)
+        => Ok(await authService.LoginWithGoogleAsync(tenantContext.TenantId, request, ct));
+
+    [HttpPost("sso/github")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GitHubOAuth([FromBody] GitHubOAuthRequest request, CancellationToken ct)
+        => Ok(await authService.LoginWithGitHubAsync(tenantContext.TenantId, request, ct));
 
     [HttpPost("refresh")]
     [AllowAnonymous]

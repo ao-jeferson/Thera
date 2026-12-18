@@ -1,7 +1,10 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using CrDigital.Application.Abstractions;
 using CrDigital.Domain.Common;
 using CrDigital.Domain.ValueObjects;
@@ -15,6 +18,7 @@ namespace CrDigital.Infrastructure.Security;
 
 public sealed class AuthService(NpgsqlDataSource dataSource, IConfiguration configuration) : IAuthService
 {
+    private static readonly HttpClient OAuthHttp = new() { Timeout = TimeSpan.FromSeconds(15) };
     private readonly string _issuer = configuration["Jwt:Issuer"]
         ?? Environment.GetEnvironmentVariable("JWT_ISSUER")
         ?? "cr-digital-api";
@@ -159,6 +163,129 @@ public sealed class AuthService(NpgsqlDataSource dataSource, IConfiguration conf
 
         await tx.CommitAsync(ct);
         return await EmitirTokensUsuarioAsync(conn, usuarioId, tenantId, emailNorm, request.Nome.Trim(), mfaVerified: true, ct);
+    }
+
+    public SsoProvidersConfigResponse GetSsoProvidersConfig()
+    {
+        var googleId = configuration["Google:ClientId"] ?? Environment.GetEnvironmentVariable("GOOGLE_CLIENT_ID");
+        var githubId = configuration["GitHub:ClientId"] ?? Environment.GetEnvironmentVariable("GITHUB_CLIENT_ID");
+        var githubSecret = configuration["GitHub:ClientSecret"] ?? Environment.GetEnvironmentVariable("GITHUB_CLIENT_SECRET");
+        return new SsoProvidersConfigResponse(
+            GoogleConfigured: !string.IsNullOrWhiteSpace(googleId),
+            GitHubConfigured: !string.IsNullOrWhiteSpace(githubId) && !string.IsNullOrWhiteSpace(githubSecret),
+            SamlConfigured: true);
+    }
+
+    public async Task<AuthTokenResponse> LoginWithGoogleAsync(Guid tenantId, GoogleOAuthRequest request, CancellationToken ct)
+    {
+        var clientId = configuration["Google:ClientId"] ?? Environment.GetEnvironmentVariable("GOOGLE_CLIENT_ID");
+        if (string.IsNullOrWhiteSpace(clientId))
+            throw new DomainException("Google SSO não configurado no servidor (defina GOOGLE_CLIENT_ID).");
+
+        if (string.IsNullOrWhiteSpace(request.IdToken))
+            throw new DomainException("Token do Google (id_token) é obrigatório.");
+
+        var resp = await OAuthHttp.GetAsync(
+            $"https://oauth2.googleapis.com/tokeninfo?id_token={Uri.EscapeDataString(request.IdToken)}", ct);
+        if (!resp.IsSuccessStatusCode)
+            throw new DomainException("Token Google inválido ou expirado.");
+
+        using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+        var root = doc.RootElement;
+        var aud = root.TryGetProperty("aud", out var audProp) ? audProp.GetString() : null;
+        if (!string.Equals(aud, clientId.Trim(), StringComparison.Ordinal))
+            throw new DomainException("Token Google não pertence ao Client ID configurado.");
+
+        var emailVerified = root.TryGetProperty("email_verified", out var evProp) ? evProp.GetString() : null;
+        if (!string.Equals(emailVerified, "true", StringComparison.OrdinalIgnoreCase))
+            throw new DomainException("E-mail da conta Google não está verificado.");
+
+        var email = root.TryGetProperty("email", out var emProp) ? emProp.GetString() : null;
+        var sub = root.TryGetProperty("sub", out var subProp) ? subProp.GetString() : null;
+        var nome = root.TryGetProperty("name", out var nameProp) ? nameProp.GetString() : email;
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(sub))
+            throw new DomainException("Não foi possível ler os dados da conta Google.");
+
+        return await ProcessSsoCallbackAsync(
+            tenantId,
+            new SsoCallbackRequest("GOOGLE", sub, email, nome ?? email, "N2", request.PlantaId ?? 1),
+            ct);
+    }
+
+    public async Task<AuthTokenResponse> LoginWithGitHubAsync(Guid tenantId, GitHubOAuthRequest request, CancellationToken ct)
+    {
+        var clientId = configuration["GitHub:ClientId"] ?? Environment.GetEnvironmentVariable("GITHUB_CLIENT_ID");
+        var clientSecret = configuration["GitHub:ClientSecret"] ?? Environment.GetEnvironmentVariable("GITHUB_CLIENT_SECRET");
+        if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret))
+            throw new DomainException("GitHub SSO não configurado no servidor (defina GITHUB_CLIENT_ID e GITHUB_CLIENT_SECRET).");
+
+        if (string.IsNullOrWhiteSpace(request.Code))
+            throw new DomainException("Código OAuth do GitHub é obrigatório.");
+
+        using var tokenReq = new HttpRequestMessage(HttpMethod.Post, "https://github.com/login/oauth/access_token");
+        tokenReq.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        tokenReq.Content = JsonContent.Create(new
+        {
+            client_id = clientId.Trim(),
+            client_secret = clientSecret.Trim(),
+            code = request.Code.Trim(),
+            redirect_uri = request.RedirectUri
+        });
+
+        var tokenResp = await OAuthHttp.SendAsync(tokenReq, ct);
+        if (!tokenResp.IsSuccessStatusCode)
+            throw new DomainException("Falha ao trocar código OAuth no GitHub.");
+
+        using var tokenDoc = await JsonDocument.ParseAsync(await tokenResp.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+        if (!tokenDoc.RootElement.TryGetProperty("access_token", out var accessProp) ||
+            string.IsNullOrWhiteSpace(accessProp.GetString()))
+            throw new DomainException("GitHub não retornou access_token válido.");
+
+        var ghToken = accessProp.GetString()!;
+        using var userReq = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/user");
+        userReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ghToken);
+        userReq.Headers.UserAgent.ParseAdd("CRDigital-App/1.0");
+        var userResp = await OAuthHttp.SendAsync(userReq, ct);
+        if (!userResp.IsSuccessStatusCode)
+            throw new DomainException("Não foi possível consultar perfil no GitHub.");
+
+        using var userDoc = await JsonDocument.ParseAsync(await userResp.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+        var uRoot = userDoc.RootElement;
+        var ghId = uRoot.TryGetProperty("id", out var idProp) ? idProp.GetRawText() : Guid.NewGuid().ToString("N");
+        var nome = uRoot.TryGetProperty("name", out var nProp) && !string.IsNullOrWhiteSpace(nProp.GetString())
+            ? nProp.GetString()!
+            : (uRoot.TryGetProperty("login", out var lProp) ? lProp.GetString() ?? "Usuário GitHub" : "Usuário GitHub");
+        var email = uRoot.TryGetProperty("email", out var eProp) ? eProp.GetString() : null;
+
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            using var emailsReq = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/user/emails");
+            emailsReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ghToken);
+            emailsReq.Headers.UserAgent.ParseAdd("CRDigital-App/1.0");
+            var emailsResp = await OAuthHttp.SendAsync(emailsReq, ct);
+            if (emailsResp.IsSuccessStatusCode)
+            {
+                using var emailsDoc = await JsonDocument.ParseAsync(await emailsResp.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+                foreach (var item in emailsDoc.RootElement.EnumerateArray())
+                {
+                    var verified = item.TryGetProperty("verified", out var vp) && vp.GetBoolean();
+                    var primary = item.TryGetProperty("primary", out var pp) && pp.GetBoolean();
+                    if (verified && primary && item.TryGetProperty("email", out var em))
+                    {
+                        email = em.GetString();
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(email))
+            throw new DomainException("Sua conta GitHub não possui e-mail verificado visível.");
+
+        return await ProcessSsoCallbackAsync(
+            tenantId,
+            new SsoCallbackRequest("GITHUB", ghId, email, nome, "N2", request.PlantaId ?? 1),
+            ct);
     }
 
     public async Task<(string SecretBase32, string OtpAuthUri)> SetupTwoFactorAsync(Guid usuarioId, CancellationToken ct)

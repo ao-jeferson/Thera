@@ -113,6 +113,30 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ email, password, totpCode }),
     }),
+  getSsoProviders: () =>
+    fetchJson<{ googleConfigured: boolean; githubConfigured: boolean; samlConfigured: boolean }>('/api/v1/auth/sso/providers'),
+  ssoGoogle: (idToken: string) =>
+    fetchJson<{
+      accessToken: string;
+      refreshToken: string;
+      usuarioNome: string;
+      nivelMaximo: string;
+      tenantId: string;
+    }>('/api/v1/auth/sso/google', {
+      method: 'POST',
+      body: JSON.stringify({ idToken, plantaId: 1 }),
+    }),
+  ssoGitHub: (code: string, redirectUri?: string) =>
+    fetchJson<{
+      accessToken: string;
+      refreshToken: string;
+      usuarioNome: string;
+      nivelMaximo: string;
+      tenantId: string;
+    }>('/api/v1/auth/sso/github', {
+      method: 'POST',
+      body: JSON.stringify({ code, redirectUri, plantaId: 1 }),
+    }),
   ssoDemo: (provider: 'GOOGLE' | 'GITHUB' | 'SAML', email: string, nome: string) =>
     fetchJson<{
       accessToken: string;

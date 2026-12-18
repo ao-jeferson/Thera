@@ -1,0 +1,118 @@
+name: CR Digital CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  backend-tests:
+    name: .NET 10 Build & Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: cr_digital
+          POSTGRES_USER: cr_user
+          POSTGRES_PASSWORD: cr_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore & Build .NET 10
+        working-directory: cr-digital
+        run: dotnet build CrDigital.slnx --configuration Release
+      - name: Run Unit & Regression Tests
+        working-directory: cr-digital
+        env:
+          CR_DB_HOST: localhost
+          CR_DB_PORT: 5432
+          CR_DB_NAME: cr_digital
+          CR_DB_USER: cr_user
+          CR_DB_PASSWORD: cr_password
+        run: |
+          dotnet test tests/CrDigital.UnitTests/CrDigital.UnitTests.csproj --configuration Release --no-build
+          dotnet test tests/CrDigital.RegressionTests/CrDigital.RegressionTests.csproj --configuration Release --no-build
+
+  frontend-tests:
+    name: React Build & Vitest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: cr-digital/frontend/package-lock.json
+      - name: Install, Build & Test
+        working-directory: cr-digital/frontend
+        run: |
+          npm ci
+          npm run build
+          npx vitest run
+
+  publish-ghcr:
+    name: Build & Push Docker Images (GHCR)
+    needs: [backend-tests, frontend-tests]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - component: api
+            context: cr-digital
+            dockerfile: cr-digital/Dockerfile.api
+          - component: worker
+            context: cr-digital
+            dockerfile: cr-digital/Dockerfile.worker
+          - component: frontend
+            context: cr-digital/frontend
+            dockerfile: cr-digital/frontend/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push ${{ matrix.component }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/cr-digital-${{ matrix.component }}:latest
+            ghcr.io/${{ github.repository_owner }}/cr-digital-${{ matrix.component }}:${{ github.sha }}
+
+  deploy-caronte:
+    name: Deploy to Caronte (Docker Compose)
+    needs: [publish-ghcr]
+    if: ${{ vars.CARONTE_DEPLOY_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy via SSH to Caronte
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.CARONTE_HOST }}
+          username: ${{ secrets.CARONTE_USER }}
+          key: ${{ secrets.CARONTE_SSH_KEY }}
+          script: |
+            cd /opt/stacks/cr-digital
+            docker compose -p cr-digital pull
+            docker compose -p cr-digital up -d --remove-orphans

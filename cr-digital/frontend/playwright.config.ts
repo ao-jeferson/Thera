@@ -7,7 +7,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:5173',
     headless: false,
-    launchOptions: { slowMo: 1100 },
+    launchOptions: { slowMo: 150 },
     video: 'on',
     viewport: { width: 1360, height: 900 },
   },

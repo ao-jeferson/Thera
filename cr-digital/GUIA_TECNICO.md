@@ -17,8 +17,8 @@ A solução segue **Clean Architecture + DDD + SOLID + CQRS leve**:
 - **Particionamento Temporal:** `indicador_valor_historico` particionada via `PARTITION BY RANGE (periodo)`.
 
 ## 3. Frontend React + TypeScript
-- **Estado:** `Zustand` (sessão, planta, alto contraste, cronômetro) + `TanStack Query` (cache e paginação).
-- **Acessibilidade (WCAG 2.1 AA):** `SemaforoBadge` (cor + ícone + texto), `aria-live`, *skip link*, alto contraste, alvos `>= 44px` e `prefers-reduced-motion`.
+- **Estado & Layout:** `Zustand` (sessão, planta, tema escuro, cronômetro) + `TanStack Query`; layout Material sem bordas, cantos 90°, sombras em camadas, header/footer fixos e guarda de saída em salas/sessão ativa.
+- **Acessibilidade (WCAG 2.1 AA):** `SemaforoBadge` (cor + ícone + texto), tendência com semáforo, `aria-live`, *skip link*, tema escuro `#000000`, alvos `>= 42px` e `prefers-reduced-motion`.
 
 ## 4. Testes Automatizados
 - `CrDigital.UnitTests` (21 testes): invariantes DDD.

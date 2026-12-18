@@ -1,59 +1,37 @@
-# Como Subir o Sistema do Zero (Guia Simples)
+# Como Subir o Sistema do Zero
 
-Este guia foi feito para qualquer pessoa conseguir rodar o **CR Digital** no próprio computador, mesmo sem experiência avançada.
+## 1. Pré-requisitos
+- **Docker Desktop** (ou Colima no Mac)
+- **.NET 10 SDK** e **Node.js 20+**
 
----
-
-## Passo 1: O que você precisa ter instalado
-1. **Docker Desktop** (ou Colima no Mac) — é o programa que roda o banco de dados e os serviços automaticamente.
-2. **.NET 10 SDK** — para rodar o servidor (backend).
-3. **Node.js (versão 20 ou superior)** — para rodar a tela do sistema (frontend).
-
----
-
-## Passo 2: Baixar e preparar os dados
-Abra o terminal dentro da pasta `cr-digital` e rode:
+## 2. Subir Infraestrutura e Dados
+Dentro da pasta `cr-digital/`:
 
 ```bash
-# 1. Subir o banco de dados, Redis, RabbitMQ, Keycloak e monitoramento
-docker compose up -d postgres redis rabbitmq keycloak
-
-# 2. Carregar os dados de exemplo das 12 fábricas
+docker compose up -d postgres redis rabbitmq
 ./scripts/carregar-dados.sh
 ```
-> Quando aparecer **"Banco cr-postgres carregado e normalizado com sucesso!"**, o banco está pronto.
+> Aguarde a mensagem `"Banco cr-postgres carregado e normalizado com sucesso!"`.
 
----
-
-## Passo 3: Ligar o Sistema (Backend + Tela)
-Abra **dois terminais**:
-
-**Terminal 1 (Backend / API):**
+## 3. Iniciar Backend e Frontend
+**Terminal 1 (API .NET 10):**
 ```bash
 cd cr-digital
 CR_DB_HOST=localhost CR_DB_PORT=55434 dotnet run --project src/CrDigital.Api
 ```
 
-**Terminal 2 (Frontend / Tela):**
+**Terminal 2 (Frontend React):**
 ```bash
 cd cr-digital/frontend
-npm install
-npm run dev
+npm install && npm run dev
 ```
 
-Agora abra seu navegador em **`http://localhost:5173`**!
+Acesse **`http://localhost:5173`**.
 
----
+> **Login Google e GitHub (Opcional):** Para autenticar com contas reais do Google ou GitHub, copie `.env.example` (backend) e `frontend/.env.example` (frontend) e preencha `GOOGLE_CLIENT_ID` / `VITE_GOOGLE_CLIENT_ID` e `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` / `VITE_GITHUB_CLIENT_ID`. Sem essas credenciais, os botões exibem o modal de **provedor não configurado**, mantendo o **Acesso Local (com 2FA)** e **SAML** funcionais.
 
-## Passo 4: Como testar se tudo está funcionando
-Para rodar todos os testes automáticos de uma vez:
-
+## 4. Testes Automatizados
 ```bash
-# Testes do servidor (.NET)
-cd cr-digital
-dotnet test CrDigital.slnx
-
-# Testes da tela (React + Acessibilidade)
-cd frontend
-npx vitest run
+cd cr-digital && dotnet test CrDigital.slnx
+cd cr-digital/frontend && npx vitest run && npx playwright test
 ```

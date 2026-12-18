@@ -4,7 +4,7 @@ Plataforma corporativa multi-tenant para condução de rituais operacionais **N1
 
 ## Principais Capacidades
 - **Backend (.NET 10 LTS):** Clean Architecture + DDD + CQRS leve (Dapper sem N+1 + Redis Read-Through + Outbox Pattern com RabbitMQ), SignalR em tempo real, Swagger (`/swagger`), métricas OpenTelemetry (`/metrics`), `Idempotency-Key`, Rate Limiting por tenant e `audit_log` imutável.
-- **Segurança & Multi-Tenancy:** SSO (SAML 2.0, Google, GitHub via Keycloak), JWT + Refresh Token rotacionável, 2FA (TOTP) e RBAC por nível hierárquico (`N1..N5`).
+- **Segurança & Multi-Tenancy:** SSO integrado (**Google OAuth/OIDC**, **GitHub OAuth** e **SAML**), JWT + Refresh Token rotacionável, 2FA (TOTP ou E-mail OTP) e RBAC (`N1..N5`). Para habilitar login real com **Google** ou **GitHub**, configure as credenciais nos arquivos `.env` (veja [`.env.example`](./.env.example) e [`frontend/.env.example`](./frontend/.env.example)); sem credenciais, a tela exibe um aviso de provedor não configurado e mantém o **Acesso Local** e **SAML** disponíveis.
 - **Frontend (React + TypeScript):** Dashboard executivo com gráficos de tendência (Recharts), Mapa de Atenção, exportação CSV, Sala de Reunião ao vivo (SignalR, presença/contatos, ata), **transcrição em reuniões presenciais e chat de voz/videochamada** (com tradução multilíngue e integração Teams/Meet) e acessibilidade **WCAG 2.1 AA**.
 
 ## Documentação
